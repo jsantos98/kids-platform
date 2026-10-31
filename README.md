@@ -111,7 +111,7 @@ own garage — over **one world**: the same islands, the same time of day, the
 same trains and boats. Both start on the same island and are free to leave; a
 player who goes back to the garage (🏠), picks another vehicle and starts again
 comes back onto the island the other is on. Each half draws the other player's
-vehicle where it is, with its siren, and the minimap and a small arrow show the
+vehicle where it is, with its siren, and you hear its engine and siren too, and the minimap and a small arrow show the
 way to them; two vehicles that meet part softly. The road traffic and the
 people are shared too: one half runs an island's cars and people and the other
 copies them, so both see the same car on the same street, and the cars and

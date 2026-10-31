@@ -129,5 +129,29 @@ const car = (x: number, z: number, y = 0, heading = 0, radius = 1.3) => ({ x, y,
   void C;
 }
 
+// ---- the other player is heard: its engine and siren, from where it is ----
+{
+  const { Soundscape } = await import('../src/games/city/soundscape.js');
+  const calls: { engines: Array<{ id: string; kind?: string; pan: number; dist: number }>; siren: unknown[] } = { engines: [], siren: [] };
+  const audio = new Proxy({}, {
+    get: (_t, name: string) => {
+      if (name === 'setRivalEngines') return (l: typeof calls.engines) => { calls.engines = l; };
+      if (name === 'setOtherSiren') return (...a: unknown[]) => { calls.siren = a; };
+      return () => undefined;
+    },
+  });
+  const sc = new Soundscape(audio as never);
+  const base = { engine: 'car', speed: 0.5, gas: 0, siren: false, sirenStyle: 'police', pump: false, x: 0, z: 0, heading: 0, night: 0, sea: 0, crossing: null } as never;
+  // heading 0 faces +z, so the kid's right is −x: a vehicle at x = −30, z = 40 is on its right, 50 m off
+  sc.frame(0.05, { ...(base as object), other: { x: -30, z: 40, kind: 'plane', speed: 0.8, siren: true, sirenStyle: 'police' } } as never);
+  const e = calls.engines[0], sir = calls.siren as [boolean, string, number, number];
+  if (!e || e.kind !== 'plane' || e.id !== 'engine-plane') fail(`the other player's engine is ${JSON.stringify(e)}, not the plane's`);
+  else if (!(e.pan > 0.5) || Math.abs(e.dist - 50) > 0.5) fail(`the other player's engine sits at pan ${e.pan.toFixed(2)}, ${e.dist.toFixed(1)} m: it should be on the right, 50 m off`);
+  if (!sir[0] || sir[1] !== 'police' || !(sir[2] > 0.5) || Math.abs(sir[3] - 50) > 0.5) fail(`the other player's siren is ${JSON.stringify(sir)}`);
+  sc.frame(0.05, base);
+  if (calls.engines.length !== 0 || (calls.siren as unknown[])[0] !== false) fail('with the other player gone, its engine and siren go on sounding');
+  console.log('the other player engine and siren sound from where it is (right, 50 m off), and stop when it is gone');
+}
+
 console.log(fails ? `FAIL — ${fails} problem(s) with the two-player page (G21)` : 'PASS — the halves share one world and part their vehicles softly (G21)');
 process.exit(fails ? 1 : 0);

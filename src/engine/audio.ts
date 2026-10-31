@@ -540,7 +540,7 @@ export class GameAudio {
   /** the race rivals' engines this frame: each its car's recording, at its
    * speed (0 … 1), panned (−1 … 1) and faded with its distance (m); an empty
    * list silences them */
-  setRivalEngines(list: Array<{ id: SfxId; speed: number; pan: number; dist: number }>): void {
+  setRivalEngines(list: Array<{ id: SfxId; speed: number; pan: number; dist: number; kind?: EngineKind }>): void {
     const ac = this.ac;
     if (!ac) return;
     const t = ac.currentTime;
@@ -559,12 +559,39 @@ export class GameAudio {
         v = { id: r.id, src, gain, pan };
         this.rivalVoices[i] = v;
       }
-      const e = ENGINE_REC.kart;
+      const e = ENGINE_REC[r.kind ?? 'kart'];
       v.src.playbackRate.setTargetAtTime(e.rate + e.up * Math.max(0, Math.min(1, r.speed)), t, 0.12);
       v.gain.gain.setTargetAtTime(0.55 / (1 + r.dist / 14), t, 0.1);
       v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.pan)), t, 0.1);
     });
     for (let i = list.length; i < this.rivalVoices.length; i++) this.rivalVoices[i]?.gain.gain.setTargetAtTime(0, t, 0.2);
+  }
+
+  /** the other player's siren in a two-player window (G21): the vehicle's own
+   * two tones, heard from where it is — panned and faded with its distance —
+   * on a voice of its own, so it never fights the kid's siren */
+  private otherSiren: { id: SfxId; src: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode } | null = null;
+  setOtherSiren(on: boolean, style: SirenStyle, pan: number, dist: number): void {
+    const ac = this.ac;
+    if (!ac || !this.sfx) return;
+    const rec = SIREN_REC[style];
+    let v = this.otherSiren;
+    if (v && v.id !== rec.id) { v.src.stop(); v.gain.disconnect(); v = null; this.otherSiren = null; }
+    if (!v) {
+      if (!on) return;
+      const buf = this.samples.get(rec.id);
+      if (!buf) return;
+      const src = ac.createBufferSource(), gain = ac.createGain(), pn = ac.createStereoPanner();
+      src.buffer = buf; src.loop = true;
+      src.start(0, Math.random() * buf.duration);
+      gain.gain.value = 0;
+      src.connect(gain); gain.connect(pn); pn.connect(this.sfx);
+      v = { id: rec.id, src, gain, pan: pn };
+      this.otherSiren = v;
+    }
+    const t = ac.currentTime;
+    v.gain.gain.setTargetAtTime(on ? rec.gain * 0.8 / (1 + dist / 40) : 0, t, 0.1);
+    v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), t, 0.1);
   }
 
   private noiseSource(): AudioBufferSourceNode {

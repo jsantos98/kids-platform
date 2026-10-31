@@ -36,6 +36,9 @@ export interface FrameState {
   engineRec?: SfxId;
   /** the race rivals: where they are, their car's engine, their speed 0 … 1 */
   rivals?: Array<{ x: number; z: number; id: SfxId; speed: number }>;
+  /** the other player's vehicle in a two-player window (G21): where it is, its
+   * engine (a recording, else its kind's), its speed 0 … 1 and its siren */
+  other?: { x: number; z: number; kind: EngineKind; rec?: SfxId; speed: number; siren: boolean; sirenStyle: SirenStyle };
 }
 
 export class Soundscape {
@@ -58,7 +61,11 @@ export class Soundscape {
     this.t += dt;
     const a = this.audio;
     a.setEngine(s.engine, s.speed, s.gas, s.engineRec);
-    a.setRivalEngines(s.engine && s.rivals ? s.rivals.map(r => ({ id: r.id, speed: r.speed, ...this.place(s, r.x, r.z) })) : []);
+    const heard: Array<{ id: SfxId; speed: number; pan: number; dist: number; kind?: EngineKind }> = s.engine && s.rivals ? s.rivals.map(r => ({ id: r.id, speed: r.speed, ...this.place(s, r.x, r.z) })) : [];
+    if (s.engine && s.other) heard.push({ id: s.other.rec ?? `engine-${s.other.kind}` as SfxId, speed: s.other.speed, kind: s.other.kind, ...this.place(s, s.other.x, s.other.z) });
+    a.setRivalEngines(heard);
+    if (s.other) { const p = this.place(s, s.other.x, s.other.z); a.setOtherSiren(s.engine !== null && s.other.siren, s.other.sirenStyle, p.pan, p.dist); }
+    else a.setOtherSiren(false, 'police', 0, 1);
     a.setSiren(s.siren, s.sirenStyle);
     a.setPump(s.pump);
     if (s.crossing) {

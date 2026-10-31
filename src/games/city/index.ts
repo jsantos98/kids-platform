@@ -1425,6 +1425,8 @@ function groundBump(withCar: boolean): void {
 // copy of it where it is (a ghost: nothing collides with it, and the island's own
 // cars and people don't mind it)
 let buddy: ReturnType<typeof createPlayer> | null = null;
+/** how the other player sounds, for this frame's sound (null: out of earshot) */
+let buddySound: NonNullable<Parameters<typeof sound.frame>[1]['other']> | null = null;
 /** the other player's road vehicle, as a footprint the island's cars and people keep clear of */
 function otherRoads(): Threat[] {
   const o = host?.other(SLOT);
@@ -1442,7 +1444,7 @@ function coopFrame(dt: number, bx: number, by: number): void {
   });
   const o = host.other(SLOT);
   const m = o ? (MODES as Record<string, typeof MODE>)[o.mode] : undefined;
-  if (!o || !m || Date.now() - o.t > 4000) { if (buddy) buddy.car.visible = false; return; }
+  if (!o || !m || Date.now() - o.t > 4000) { if (buddy) buddy.car.visible = false; buddySound = null; return; }
   const key = `${o.mode}|${o.car ?? ''}`;
   if (key !== buddyKey || !buddy) {
     if (buddy) scene.remove(buddy.car);
@@ -1469,6 +1471,15 @@ function coopFrame(dt: number, bx: number, by: number): void {
   } else if (k === 'ground') {
     for (const w of buddy.wheels) (w as THREE.Object3D).rotation.x += (o.v * dt) / 0.42;
   }
+  // how it sounds from here: its engine (a race car its own recording) and siren
+  const bk = buddy.V.kind;
+  buddySound = {
+    x: o.x, z: o.z, speed: Math.min(1, Math.abs(o.v) / buddy.V.maxF), siren: !!o.siren,
+    kind: bk === 'heli' ? 'heli' : bk === 'plane' ? 'plane' : bk === 'boat' ? 'boat' : bk === 'rail' ? 'train'
+      : m.id === 'truck' || m.id === 'tow' || m.id === 'garbage' ? 'truck' : m.id === 'race' ? 'kart' : 'car',
+    rec: m.id === 'race' && o.car ? engineOf(raceCar(o.car)) : undefined,
+    sirenStyle: bk === 'heli' ? 'heli' : m.id === 'truck' ? 'fire' : m.id === 'police' || m.id === 'policeBoat' ? 'police' : 'ambulance',
+  };
   // its siren, flashing on the same beat as ours (the game clock is shared)
   const lamps = bc.userData.siren as SirenLamps | null | undefined;
   if (lamps) {
@@ -2313,6 +2324,7 @@ const tick = (): void => {
     // (the race: the kid's car sounds like itself, and so does each rival)
     // (the pirate ship creaks: timber, ropes and the waves on its hull, G15)
     engineRec: MODE.id === 'race' ? engineOf(RACE_CAR) : MODE.pirate ? 'ship-creak' : undefined,
+    other: buddySound ?? undefined,
     // (only the three rivals nearest the kid are heard: seven engines at once
     // on the grid were a roar — the rest are sent far off, silent)
     rivals: race ? race.ai.map((k, i, all) => {

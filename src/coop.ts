@@ -42,6 +42,7 @@ const frames: Record<Slot, HTMLIFrameElement> = { 1: document.createElement('ifr
 function pageFor(slot: Slot): string {
   const m = q.get(`m${slot}`);
   const p = new URLSearchParams({ coop: '1', slot: String(slot), seed: String(seed), time });
+  if (q.get('stats') === '1') p.set('stats', '1');
   if (m) { p.set('mode', m); p.set('clock', host.clock().toFixed(2)); return `play/city.html?${p}`; }
   return `index.html?${p}`;
 }

@@ -153,7 +153,7 @@ const buddyEl = COOP ? (() => {
 })() : null;
 /** a narrow window (a half of the two-player page, a small screen): the HUD shrinks with it */
 function fitUi(): void {
-  const k = Math.max(0.55, Math.min(1, innerWidth / 1200));
+  const k = Math.max(0.7, Math.min(1, innerWidth / 900));
   document.documentElement.style.setProperty('--ui', k.toFixed(3));
   document.body.classList.toggle('compact', k < 1);
 }
@@ -513,7 +513,7 @@ let seaNear = 0, seaCheck = 0, lastCount = -1;
 function goHome(): void {
   const u = new URL('../index.html', location.href);
   // (a half of the two-player page goes to its own garage, still in the same world)
-  if (COOP) for (const k of ['coop', 'slot', 'seed', 'time']) { const v = q.get(k); if (v !== null) u.searchParams.set(k, v); }
+  if (COOP) for (const k of ['coop', 'slot', 'seed', 'time', 'stats']) { const v = q.get(k); if (v !== null) u.searchParams.set(k, v); }
   location.href = u.href;
 }
 document.getElementById('homeBtn')!.addEventListener('click', goHome);
@@ -991,6 +991,8 @@ function applyCity(c: CityRef): void {
 applyCity(curCity);
 loading.done();
 const hud = makeHUD();
+// (two players: the frame-rate line is for whoever tests it — ?stats=1 on the co-op page — not for the kids' screen)
+if (COOP && q.get('stats') !== '1') document.getElementById('statusLine')!.style.display = 'none';
 /** the picture's size in pixels now, and the graphics chip (software rendering is flagged) */
 const rsize = new THREE.Vector2();
 const GPU_NAME = gpuName(renderer);

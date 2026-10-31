@@ -16,7 +16,7 @@ export function withCoop(url: string): string {
   if (!IS_COOP) return url;
   const q = new URLSearchParams(location.search);
   const u = new URL(url, location.href);
-  for (const k of ['coop', 'slot', 'seed', 'time']) { const v = q.get(k); if (v !== null) u.searchParams.set(k, v); }
+  for (const k of ['coop', 'slot', 'seed', 'time', 'stats']) { const v = q.get(k); if (v !== null) u.searchParams.set(k, v); }
   try {
     const host = window.parent !== window ? (window.parent as unknown as { __coop?: Host }).__coop : undefined;
     if (host) {

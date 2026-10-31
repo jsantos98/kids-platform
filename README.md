@@ -101,6 +101,31 @@ the wind over the person, chase the robber across a town square, swing the pirat
 Back to the garage: the 🏠 button, **Esc**, or hold the wheel's start/select
 button for a second.
 
+### Two players
+
+With two steering wheels (or one wheel and the keyboard), two people can play
+together in one window: in the garage's ⚙️ press **Jogar juntos** (or open
+`coop.html`). The screen splits in two — each half is a whole game of its own:
+its own vehicle (a police car and a plane, say), its own calls and missions, its
+own garage — over **one world**: the same islands, the same time of day, the
+same trains and boats. Both start on the same island and are free to leave; a
+player who goes back to the garage (🏠), picks another vehicle and starts again
+comes back onto the island the other is on. Each half draws the other player's
+vehicle where it is, with its siren, and the minimap and a small arrow show the
+way to them; two vehicles that meet part softly. The road traffic and the
+people are each half's own.
+
+- **Wheels:** on the wheel page (⚙️ → *Testar / calibrar*) the **Dois jogadores**
+  section gives each wheel to a player: press *Escolher volante*, then a pedal on
+  that wheel. Until then player 1 has the wheel it always had and player 2 the
+  next one, or the keyboard.
+- **Keyboard:** player 1 `W A S D`, `E` siren, `C` camera, `R` back to the start,
+  `Esc` garage; player 2 the arrows, `/` siren, `.` camera, `,` back to the
+  start, `Backspace` garage.
+- **Speed:** two games at once cost about twice one, so the pair starts at the
+  *Low* graphics level (`coop.html?quality=medium` picks another; add `&stats=1`
+  to see the frame rate in each half).
+
 ### Language
 
 The game is in **Portuguese (Portugal)** by default. To switch to English

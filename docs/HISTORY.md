@@ -5,6 +5,33 @@ game looked that day; the [README](../README.md) always shows the latest.
 
 ---
 
+## 2026-10-31 — two players, two wheels, one world
+
+A second steering wheel, and the child asked to play together. The game is
+built around one player, so instead of teaching every system about two, the
+screen is split in two **whole games**: a page (`coop.html`) holds one copy of
+the game or the garage in each half, over the same world — one seed, one time
+of day, one game clock, so the islands, the day and night, the trains and the
+boats agree. Each half is free: its own vehicle (a police car and a plane), its
+own calls and missions, its own garage — one can leave for the garage, pick
+another vehicle and come back onto the island the other is on.
+
+Each half draws the other player's vehicle where it is (position, heading,
+tilt, turning rotors and wheels, flashing siren), the minimap and a small arrow
+show the way to them, and two vehicles that meet part softly. Each player has
+their own wheel — claimed on the wheel page by pressing a pedal — or the
+keyboard (letters for one, arrows for the other). In a half the garage and the
+game shrink to fit: the score panel becomes one small line of icons, the
+minimap a smaller square, the status line goes. The road traffic and the
+people are each half's own, not shared.
+
+| | |
+|---|---|
+| ![A plane flying ahead of the police car, drawn in the other half](history/2026-10-31-two-players/other-player.jpg) | ![The minimaps: each shows the other's vehicle](history/2026-10-31-two-players/minimap-marker.jpg) |
+| ![The two garages side by side](history/2026-10-31-two-players/garages.jpg) | ![The two halves at 1366 × 768](history/2026-10-31-two-players/halves.jpg) |
+
+---
+
 ## 2026-10-10 (even later) — a level below Low, for the slowest laptops
 
 The lowest graphics level was still too much for a laptop with a slow

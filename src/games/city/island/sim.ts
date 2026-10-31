@@ -16,6 +16,11 @@ import type { Railway } from '../railway.js';
 /** a dormant island catches up this much on waking, at most (seconds) */
 const CATCH_UP = 90;
 const STEP = 0.25;
+/** the game clock a copy of the game starts at (two-player halves start
+ * mid-clock, G21): an island never woken yet has slept since then, not
+ * since 0 — a first wake isn't a 90 s catch-up of nothing */
+let EPOCH = 0;
+export function setSimEpoch(t: number): void { EPOCH = t; }
 /** the catch-up runs a few milliseconds a frame, not all in the waking
  * frame (a full 90 s catch-up is ~3 s of work): the island is still ~200 m
  * away when it wakes, and it steps exactly as it would have in one go */
@@ -42,7 +47,7 @@ export class IslandSim {
   simTime = 0;
   active = false;
   /** the game's elapsed time when this island went dormant */
-  private sleptAt = 0;
+  private sleptAt = EPOCH;
   /** still catching up after waking (not drawn until it has) */
   private lagging = false;
 

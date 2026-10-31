@@ -183,6 +183,12 @@
   }
   #islandPill .mini { display: inline-block; vertical-align: middle; width: 90px; height: 9px; margin-left: 10px; border-radius: 9px; background: rgba(74, 80, 88, .14); overflow: hidden; }
   #islandPill .mini > div { height: 100%; width: 0; background: var(--teal); transition: width .3s; }
+  /* a narrow window — a half of the two-player page, a small screen: the HUD
+     shrinks with it (index.ts fitUi sets --ui from the window's width) */
+  body.compact #hudTR, body.compact #guide, body.compact #prompt, body.compact #camLabel, body.compact #sirenBtn,
+  body.compact #homeBtn, body.compact #muteBtn, body.compact #musicBtn, body.compact #islandPill, body.compact #minimap,
+  body.compact #buddy, body.compact #statusLine { zoom: var(--ui, 1); }
+  body.compact #statusLine { max-width: calc((100vw - 24px) * .5 / var(--ui, 1)); }
 </style>
 </head>
 <body>

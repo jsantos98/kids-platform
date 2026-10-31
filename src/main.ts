@@ -22,6 +22,7 @@ import { t as tr, applyI18n, getLang, setLang, LANGS, type Key } from './i18n/in
 import { speak, preloadVoice, speaking } from './i18n/voice.js';
 import { GameAudio } from './engine/audio.js';
 import { readWheel, wheelHeld, watchWheelActions } from './engine/wheel.js';
+import { IS_COOP, withCoop } from './coopLink.js';
 import type { SfxId } from './engine/sfxList.js';
 import { volume, setVolume, qualityPref, setQualityPref, autoSpeed, setAutoSpeed, type VolumeKey, type QualityPref } from './engine/settings.js';
 
@@ -608,6 +609,9 @@ settingsEl.addEventListener('click', e => { if (e.target === settingsEl) openSet
 document.getElementById('settingsClose')!.addEventListener('click', () => openSettings(false));
 // the wheel's test and calibration page
 document.getElementById('wheelBtn')!.addEventListener('click', () => { location.href = 'wheel.html'; });
+// (two players in one window: a half of it has no button for it, G21)
+if (IS_COOP) document.getElementById('coopRow')!.hidden = true;
+document.getElementById('coopBtn')!.addEventListener('click', () => { location.href = 'coop.html'; });
 /** what a slider sounds like: a spoken name, the music (it plays on), a
  * ding, a moment of engine */
 function sample(k: VolumeKey): void {
@@ -657,7 +661,7 @@ function go(): void {
   // the longest line, Cori's English one; Benedita's are ≤2.2 s)
   const wiped = new Promise(r => setTimeout(r, 650));
   const most = new Promise(r => setTimeout(r, 5000));
-  void Promise.race([Promise.all([wiped, said]), most]).then(() => { location.href = url; });
+  void Promise.race([Promise.all([wiped, said]), most]).then(() => { location.href = withCoop(url); });
 }
 document.getElementById('go')!.addEventListener('click', go);
 renderer.domElement.addEventListener('click', go);

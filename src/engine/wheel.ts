@@ -112,8 +112,13 @@ export function saveCfg(id: string, cfg: WheelCfg): void {
   try {
     const all = readStore();
     all[id] = { ...cfg, keys: cleanKeys(cfg.keys ?? savedCfg(id)?.keys), keysOnly: undefined };
-    localStorage.setItem(STORE, JSON.stringify(all)); localStorage.setItem(PREFERRED, id);
+    localStorage.setItem(STORE, JSON.stringify(all)); keepPreferred(id);
   } catch { /* no storage */ }
+}
+/** the wheel the calibration page last worked with is the one in use — unless
+ * there are two (G21): setting up the second mustn't take the first one's place */
+function keepPreferred(id: string): void {
+  try { if (pads().length < 2) localStorage.setItem(PREFERRED, id); } catch { /* no storage */ }
 }
 /** keep only the buttons' jobs, leaving the axes and pedals as they are */
 export function saveKeys(id: string, keys: WheelCfg['keys']): void {
@@ -121,7 +126,7 @@ export function saveKeys(id: string, keys: WheelCfg['keys']): void {
     const all = readStore(), cur = savedCfg(id);
     const next: WheelCfg = { ...(cur ?? DEFAULT_CFG), keys: cleanKeys(keys), keysOnly: cur ? cur.keysOnly : true };
     if (!next.keys && next.keysOnly) delete all[id]; else all[id] = next;
-    localStorage.setItem(STORE, JSON.stringify(all)); localStorage.setItem(PREFERRED, id);
+    localStorage.setItem(STORE, JSON.stringify(all)); keepPreferred(id);
   } catch { /* no storage */ }
 }
 /** back to the standard axes and pedals (the buttons' jobs are kept) */
@@ -157,6 +162,12 @@ export function preferPad(id: string): void {
 
 /** every connected pad */
 export function pads(): Gamepad[] {
+  // (a half of the two-player page, G21: its host reads the pads — an iframe
+  // that isn't focused may be shown none)
+  try {
+    const host = window.parent !== window ? (window.parent as unknown as { __coop?: { pads(): Gamepad[] } }).__coop : undefined;
+    if (host) return host.pads();
+  } catch { /* cross-origin parent: read our own */ }
   const list = navigator.getGamepads?.() ?? [];
   return Array.from(list).filter((g): g is Gamepad => !!g && g.connected);
 }
@@ -167,9 +178,81 @@ export function pads(): Gamepad[] {
 export function activePad(): Gamepad | null {
   const all = pads();
   if (!all.length) return null;
+  // (a half of the two-player page reads its own player's wheel)
+  if (WHEEL_SLOT) return slotPads(all)[WHEEL_SLOT - 1];
+  return legacyPad(all);
+}
+function legacyPad(all: Gamepad[]): Gamepad | null {
   let pref: string | null = null;
   try { pref = localStorage.getItem(PREFERRED); } catch { /* none */ }
-  return all.find(g => g.id === pref) ?? all.find(g => savedCfg(g.id)) ?? all[0];
+  return all.find(g => g.id === pref) ?? all.find(g => savedCfg(g.id)) ?? all[0] ?? null;
+}
+
+// ---- two players, one window (G21) ----
+// Each half of coop.html is a page of its own, told its player in its address
+// (?coop=1&slot=2); everything below that asks `activePad()` — the drive input,
+// the scenes, the garage's carousel, the buttons' jobs — then reads THAT
+// player's wheel, none of them knowing there are two. A player's wheel is the
+// one claimed on the wheel page ("press the gas for player 2"); until then
+// player 1 has the wheel it always had and player 2 the next one — or none,
+// and plays on the keyboard.
+export type Slot = 1 | 2;
+/** which player this page is: 0 for the game on its own */
+export const WHEEL_SLOT: 0 | Slot = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    return q.get('coop') === '1' ? (q.get('slot') === '2' ? 2 : 1) : 0;
+  } catch { return 0; }
+})();
+interface SlotRef { id: string; index: number }
+const slotKey = (s: Slot): string => `wheel.slot.${s}`;
+/** the wheel claimed for a player, if any */
+export function slotRef(s: Slot): SlotRef | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(slotKey(s)) ?? 'null') as SlotRef | null;
+    return r && typeof r.id === 'string' && Number.isInteger(r.index) ? r : null;
+  } catch { return null; }
+}
+/** claim a wheel for a player (null: let go of it) */
+export function assignSlot(s: Slot, pad: Gamepad | null): void {
+  try {
+    if (!pad) localStorage.removeItem(slotKey(s));
+    else {
+      localStorage.setItem(slotKey(s), JSON.stringify({ id: pad.id, index: pad.index }));
+      // (a wheel has one player: the other gives it up)
+      const o = slotRef(s === 1 ? 2 : 1);
+      if (o && o.id === pad.id && o.index === pad.index) localStorage.removeItem(slotKey(s === 1 ? 2 : 1));
+    }
+  } catch { /* no storage */ }
+}
+/** the two players' wheels among `all` (null: that player has none) */
+export function slotPads(all: Gamepad[] = pads()): [Gamepad | null, Gamepad | null] {
+  const match = (s: Slot): Gamepad | null => {
+    const r = slotRef(s);
+    return r ? all.find(g => g.id === r.id && g.index === r.index) ?? all.find(g => g.id === r.id) ?? null : null;
+  };
+  const e1 = match(1);
+  let e2 = match(2);
+  if (e2 && e2 === e1) e2 = null;
+  const p1 = e1 ?? legacyPad(all.filter(g => g !== e2));
+  const p2 = e2 ?? all.find(g => g !== p1) ?? null;
+  return [p1, p2];
+}
+/** the wheel being worked now: the one with a control that has moved furthest
+ * from where it rested (`rest`: each pad's values a moment ago, by index) —
+ * "press the gas for player 2" — or null while nobody has touched one */
+export function claimedPad(rest: Map<number, Snapshot>, all: Gamepad[] = pads()): Gamepad | null {
+  let best: Gamepad | null = null, bestD = 0.5;
+  for (const g of all) {
+    const r = rest.get(g.index);
+    if (!r) continue;
+    const s = snapshot(g);
+    let d = 0;
+    s.axes.forEach((v, i) => { d = Math.max(d, Math.abs(v - (r.axes[i] ?? v))); });
+    s.buttons.forEach((v, i) => { d = Math.max(d, Math.abs(v - (r.buttons[i] ?? v))); });
+    if (d >= bestD) { best = g; bestD = d; }
+  }
+  return best;
 }
 
 export interface WheelReading { pad: Gamepad; steer: number; gas: number; brake: number; snap: Snapshot; cfg: WheelCfg }

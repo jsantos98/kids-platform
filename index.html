@@ -112,6 +112,14 @@
      a narrow screen, and the carousel steps up over the second line) */
   #keys .k { white-space: nowrap; }
   #keys .lead { margin-right: 4px; }
+  /* a half of the two-player window (G21): the title, the language pill and the
+     hint no longer fit side by side, so the pill sits under the title and the
+     hint and the star count give way */
+  @media (max-width: 720px) {
+    #title { font-size: 20px; padding: 6px 18px; gap: 8px; }
+    #stars, #help { display: none; }
+    #lang { right: 50%; transform: translateX(50%); top: 56px; }
+  }
   @media (max-width: 760px) {
     #keys { border-radius: 18px; }
     #carousel { bottom: calc(5vh + 58px); }
@@ -127,6 +135,10 @@
   }
   #go .pedal { font-size: .8em; }
   @keyframes goPulse { 50% { transform: scale(1.06); } }
+  @media (max-width: 720px) {
+    #go { right: 8px; top: 26vh; font-size: 20px; padding: 6px 16px; gap: 6px; }
+    #name .t { font-size: 30px; padding: 6px 24px; }
+  }
 
   /* ---- the wipe into the game ---- */
   #wipe {
@@ -203,6 +215,9 @@
     <p class="note" data-i18n="settings.autoNote"></p>
     <div class="quality"><span data-i18n="settings.wheel"></span><div class="seg">
       <button type="button" id="wheelBtn" data-i18n="settings.wheel.open"></button>
+    </div></div>
+    <div class="quality" id="coopRow"><span data-i18n="settings.coop"></span><div class="seg">
+      <button type="button" id="coopBtn" data-i18n="settings.coop.open"></button>
     </div></div>
     <button id="settingsClose" type="button" data-i18n="settings.close"></button>
   </div>

@@ -22,15 +22,18 @@
 //   npx tsx tools/check-wheel.ts
 import {
   Calibrator, DEFAULT_CFG, steerOf, pedalOf, bindKey, unbindKey, actionOf, keysOf, saveKeys, saveCfg, resetCfg, savedCfg, isCalibrated, cfgFor,
-  readWheel, wheelHeld, watchWheelActions, type Snapshot, type WheelCfg, type WheelAction,
+  readWheel, wheelHeld, watchWheelActions, activePad, preferPad, slotPads, assignSlot, claimedPad, slotRef, type Snapshot, type WheelCfg, type WheelAction,
 } from '../src/engine/wheel.js';
 
 // (a stand-in browser: storage, one gamepad, and an animation frame we step by hand)
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } }, configurable: true });
-const fakePad = { id: 'Test Wheel (Vendor: 1 Product: 2)', connected: true, axes: [0, 1, 1], buttons: Array.from({ length: 14 }, () => ({ pressed: false, value: 0 })) };
+const fakePad = { id: 'Test Wheel (Vendor: 1 Product: 2)', index: 1, connected: true, axes: [0, 1, 1], buttons: Array.from({ length: 14 }, () => ({ pressed: false, value: 0 })) };
 let padPresent = true;
-Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => (padPresent ? [null, fakePad] : [null]) }, configurable: true });
+// (a second wheel, another model, for the two-player checks)
+const wheelB = { id: 'Other Wheel (Vendor: 3 Product: 4)', index: 2, connected: true, axes: [0, 0], buttons: Array.from({ length: 14 }, () => ({ pressed: false, value: 0 })) };
+let twoPads = false;
+Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => (padPresent ? (twoPads ? [null, fakePad, wheelB] : [null, fakePad]) : [null]) }, configurable: true });
 const frames: Array<() => void> = [];
 (globalThis as unknown as { requestAnimationFrame: (f: () => void) => number }).requestAnimationFrame = f => frames.push(f);
 const press = (...n: number[]): void => { for (const i of n) { fakePad.buttons[i].pressed = true; fakePad.buttons[i].value = 1; } };
@@ -246,6 +249,46 @@ for (const sim of sims) {
   if (!wheelHeld('go', [0, 1, 2, 3, 9])) fail('a button given to go does not count as go');
   releaseAll();
   console.log('buttons: several to one action, one job each, kept through recalibration; taps fire once; the gas / brake buttons read as pedals');
+}
+
+// ---- two players, two wheels (G21) ----
+{
+  releaseAll();
+  const PA = fakePad as unknown as Gamepad, PB = wheelB as unknown as Gamepad;
+  const names = (l: Array<{ id: string } | null>): string => l.map(g => g?.id.split(' ')[0] ?? 'none').join(' / ');
+  store.delete('wheel.slot.1'); store.delete('wheel.slot.2'); store.delete('wheel.pad');
+  // one wheel: player 1 has it, player 2 plays on the keyboard
+  let [a, b] = slotPads();
+  if (a !== PA || b !== null) fail(`with one wheel the players have ${names([a, b])}, not Test / none`);
+  twoPads = true;
+  // two wheels, none claimed: player 1 keeps the one it always had, player 2 gets the other
+  [a, b] = slotPads();
+  if (a !== PA || b !== PB) fail(`with two wheels and none claimed the players have ${names([a, b])}, not Test / Other`);
+  // setting up the second wheel must not take the first one's place
+  preferPad(fakePad.id);
+  saveCfg(wheelB.id, DEFAULT_CFG);
+  if (activePad() !== PA) fail('calibrating the second wheel made it the active one');
+  // "press a pedal for player 2": the wheel whose control moved
+  const rest = new Map([fakePad, wheelB].map(g => [g.index, { axes: Array.from(g.axes), buttons: g.buttons.map(x => x.value) }]));
+  if (claimedPad(rest as never, [PA, PB])) fail('a wheel nobody touched was claimed');
+  wheelB.axes[1] = 1;
+  if (claimedPad(rest as never, [PA, PB]) !== PB) fail('the wheel whose pedal moved was not the one claimed');
+  wheelB.axes[1] = 0;
+  assignSlot(1, PB);
+  [a, b] = slotPads();
+  if (a !== PB || b !== PA) fail(`after player 1 claimed the other wheel the players have ${names([a, b])}, not Other / Test`);
+  // a wheel has one player: claiming it for player 2 takes it from player 1
+  assignSlot(2, PB);
+  if (slotRef(1)) fail('a wheel claimed by both players stayed with player 1');
+  [a, b] = slotPads();
+  if (a !== PA || b !== PB) fail(`after player 2 took the wheel the players have ${names([a, b])}, not Test / Other`);
+  // a claimed wheel that is unplugged: that player falls back to whatever is left
+  twoPads = false;
+  [a, b] = slotPads();
+  if (a !== PA || b !== null) fail(`with the claimed wheel unplugged the players have ${names([a, b])}, not Test / none`);
+  twoPads = false;
+  store.delete('wheel.slot.1'); store.delete('wheel.slot.2');
+  console.log('two players: one wheel each, claimed with a pedal, one player per wheel, calibrating the second leaves the first, the keyboard when there is one');
 }
 
 console.log(fails ? `FAIL — ${fails} problem(s) with the wheel (G20)` : 'PASS — every wheel layout calibrates and reads right, and the standard one still works (G20)');

@@ -36,6 +36,7 @@ import { landmarksFor, nearestLandmark, LANDMARK_ICON, type LandmarkKind } from 
 import { Handover } from './handover.js';
 import { PatrolHeli } from './patrol.js';
 import { IslandManager } from './island/manager.js';
+import { setSimEpoch } from './island/sim.js';
 import { setCarDrawScale } from './island/cars.js';
 import { setWalkerDrawScale } from './island/walkers.js';
 import type { BakedTemplate } from '../../engine/assets.js';
@@ -116,6 +117,48 @@ const START_PHASE = startPhase(startTime);
 const MOON_BASE = ((P.seed % MOON_PHASES) + MOON_PHASES) % MOON_PHASES;
 /** (a debug shift of the day clock: __dbg.setPhase) */
 let dayShift = 0;
+// two players, one window (G21): this copy is one half of coop.html — the
+// seed and the time of day are the host's (so both halves are one world),
+// `clock` is the game clock to start at (so the trains, the boats and the
+// day agree), `at` the island to start on (the other player's)
+const COOP = q.get('coop') === '1';
+const SLOT: 1 | 2 = q.get('slot') === '2' ? 2 : 1;
+const CLOCK0 = COOP ? Math.max(0, Number(q.get('clock')) || 0) : 0;
+const AT = (() => {
+  const m = COOP ? /^(-?\d+),(-?\d+)$/.exec(q.get('at') ?? '') : null;
+  return m ? { bx: Number(m[1]), by: Number(m[2]) } : null;
+})();
+/** the host page's shared state (null alone) */
+const host = (() => {
+  try {
+    return COOP && window.parent !== window
+      ? (window.parent as unknown as { __coop?: { report(slot: 1 | 2, p: { bx: number; by: number; x: number; z: number; mode: string; t: number }): void; other(slot: 1 | 2): { x: number; z: number; t: number } | null } }).__coop ?? null
+      : null;
+  } catch { return null; }
+})();
+setSimEpoch(CLOCK0);
+/** where the other player is, as an arrow and a distance under the home button
+ * (numbers and an arrow: nothing to translate) */
+const buddyEl = COOP ? (() => {
+  const d = document.createElement('div');
+  Object.assign(d.style, {
+    position: 'fixed', left: '12px', top: '72px', zIndex: '9', display: 'none', alignItems: 'center', gap: '6px',
+    padding: '4px 12px', borderRadius: '999px', background: 'rgba(255, 252, 244, .92)', color: '#4a5058',
+    font: '800 15px "Segoe UI Rounded", "Segoe UI", system-ui, sans-serif', boxShadow: '0 3px 0 rgba(74, 80, 88, .14)', pointerEvents: 'none',
+  });
+  d.innerHTML = '<span style="display:inline-block">⬆</span><span></span>';
+  d.id = 'buddy';
+  document.body.appendChild(d);
+  return d;
+})() : null;
+/** a narrow window (a half of the two-player page, a small screen): the HUD shrinks with it */
+function fitUi(): void {
+  const k = Math.max(0.55, Math.min(1, innerWidth / 1200));
+  document.documentElement.style.setProperty('--ui', k.toFixed(3));
+  document.body.classList.toggle('compact', k < 1);
+}
+addEventListener('resize', fitUi);
+fitUi();
 
 /** a starting lane spot that suits THIS city: on a street near the centre,
  * clear of the river, the railway, level crossings and roundabouts
@@ -274,7 +317,7 @@ const V = MODE.spawn === 'race'
   : MODE.vehicle;
 const airborne = V.kind === 'heli' || V.kind === 'plane';
 // the race starts on race island (0,0); every other mode on island (1,0)
-const START = MODE.spawn === 'race' ? { bx: 0, by: 0 } : { bx: 1, by: 0 };
+const START = MODE.spawn === 'race' ? { bx: 0, by: 0 } : AT ?? { bx: 1, by: 0 };
 const START_OX = START.bx * CITY_PITCH, START_OZ = START.by * CITY_PITCH;
 // boot: the start island (seconds of generation) is built in a world worker
 // while the Kenney kits load and bake here; both are awaited before the
@@ -467,7 +510,12 @@ const ENGINE: EngineKind = V.kind === 'heli' ? 'heli' : V.kind === 'plane' ? 'pl
 const SIREN_STYLE: SirenStyle = V.kind === 'heli' ? 'heli' : MODE.id === 'truck' ? 'fire' : MODE.id === 'police' || MODE.id === 'policeBoat' ? 'police' : 'ambulance';
 let seaNear = 0, seaCheck = 0, lastCount = -1;
 /** back to the garage (the launcher) */
-function goHome(): void { location.href = new URL('../index.html', location.href).href; }
+function goHome(): void {
+  const u = new URL('../index.html', location.href);
+  // (a half of the two-player page goes to its own garage, still in the same world)
+  if (COOP) for (const k of ['coop', 'slot', 'seed', 'time']) { const v = q.get(k); if (v !== null) u.searchParams.set(k, v); }
+  location.href = u.href;
+}
 document.getElementById('homeBtn')!.addEventListener('click', goHome);
 /** a key's job (the wheel's buttons do these too, G20) */
 const keyJob = (code: string): void => {
@@ -564,7 +612,7 @@ function timeFrame(): void {
   perf.fps = Math.round(1000 / avg);
   perf.t0 = now; perf.sum = 0; perf.n = 0;
   // (a mission scene is a small stage; the first seconds are still loading)
-  if (!qualityAuto || director.busy || elapsed < 8) return;
+  if (!qualityAuto || director.busy || elapsed - CLOCK0 < 8) return;
   perf.slow = avg > 28 ? perf.slow + 1 : 0;
   perf.fast = avg < 18 ? perf.fast + 1 : 0;
   if (perf.slow >= 2) {
@@ -1111,7 +1159,7 @@ function finishHandover(): void {
   earnStar(tr(`deliver.done.${kind}` as Key), player.car.position.clone());
 }
 const clock = new THREE.Clock();
-let statTime = 0, elapsed = 0;
+let statTime = 0, elapsed = CLOCK0;
 let day = dayState(0, START_PHASE, MOON_BASE);
 
 /** the scene for a call: hose (fires), ladders (cats, burning buildings),
@@ -1368,6 +1416,22 @@ const tick = (): void => {
   // crossed into a neighbouring city?
   const here = cityAt(st.x, st.z);
   if (here.key !== curCity.key) applyCity(here);
+  // (the two-player host learns where this half is: a player back from the
+  // garage comes in on the other's island)
+  if (host && Math.floor(elapsed * 2) !== Math.floor((elapsed - dt) * 2)) {
+    host.report(SLOT, { bx: here.bx, by: here.by, x: st.x, z: st.z, mode: MODE.id, t: Date.now() });
+    const o = host.other(SLOT);
+    if (buddyEl) {
+      if (!o || Date.now() - o.t > 4000) buddyEl.style.display = 'none';
+      else {
+        const dx = o.x - st.x, dz = o.z - st.z, d = Math.hypot(dx, dz);
+        // (looking along the heading, +x is to the left: the arrow turns the other way)
+        (buddyEl.firstElementChild as HTMLElement).style.transform = `rotate(${(-(Math.atan2(dx, dz) - st.heading)).toFixed(3)}rad)`;
+        (buddyEl.lastElementChild as HTMLElement).textContent = d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`;
+        buddyEl.style.display = 'flex';
+      }
+    }
+  }
   // the world worker builds whichever island is nearest the kid next; the
   // level crossings, platforms and track of a neighbour the kid is within
   // 300 m of are built a few milliseconds a frame before they arrive
@@ -2139,7 +2203,7 @@ const tick = (): void => {
   // the race: its countdown speaks), night falling and the morning, and
   // the sound ducks under whatever it says (G9, G11)
   narrator.tick(dt);
-  if (!saidStart && elapsed > 1 && voiceReady()) {
+  if (!saidStart && elapsed - CLOCK0 > 1 && voiceReady()) {
     saidStart = true;
     if (MODE.id !== 'race') narrator.say('start', MODE.id);
     wasNight = day.night > 0.5;
@@ -2177,9 +2241,10 @@ const tick = (): void => {
   // in the city a burning call crackling as the kid comes near it)
   audio.setSceneLoops(view.scene && act ? act.loops : null);
   if (!view.scene) audio.fireNear(missions.fireNear(st.x, st.z));
-  audio.setMusic(musicNow(day.night, !!view.scene, dt));
+  // (two players: one music is enough — the second half plays without it)
+  if (!(COOP && SLOT === 2)) audio.setMusic(musicNow(day.night, !!view.scene, dt));
   // (the tracks likely next, fetched ahead: a mission's scene, the chase, the night)
-  if (elapsed > 4) {
+  if (elapsed - CLOCK0 > 4) {
     if (MODE.calls.length || MODE.pirate || MODE.quarry) audio.preloadMusic('scene');
     if (MODE.chase || MODE.quarry) audio.preloadMusic('chase');
     if (MODE.id !== 'race' && !MODE.pirate) audio.preloadMusic(musicNight ? 'day' : 'night');

@@ -292,6 +292,7 @@ export function gpuName(renderer: THREE.WebGLRenderer): string {
 // HUD stats chip (proves the real-time cost of each scene)
 export function makeHUD(): { set(t: string): void } {
   const el = document.createElement('div');
+  el.id = 'statusLine';
   el.style.cssText =
     'position:fixed;left:12px;bottom:12px;padding:6px 12px;border-radius:999px;' +
     "background:rgba(255,252,244,.92);color:#5a6472;font:600 13px/1.4 'Segoe UI',sans-serif;" +

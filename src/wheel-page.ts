@@ -5,9 +5,9 @@
 // small test to try it. Reached from the garage's ⚙️ panel.
 import { applyI18n, t } from './i18n/index.js';
 import {
-  Calibrator, WHEEL_ACTIONS, actionOf, activePad, bindKey, cfgFor, isCalibrated, keysOf, pads, pedalOf, preferPad,
-  resetCfg, saveCfg, saveKeys, snapshot, steerOf, unbindKey,
-  type PedalCfg, type WheelAction, type WheelCfg,
+  Calibrator, WHEEL_ACTIONS, actionOf, activePad, assignSlot, bindKey, cfgFor, claimedPad, isCalibrated, keysOf, pads, pedalOf, preferPad,
+  resetCfg, saveCfg, saveKeys, slotPads, snapshot, steerOf, unbindKey,
+  type PedalCfg, type Slot, type Snapshot, type WheelAction, type WheelCfg,
 } from './engine/wheel.js';
 
 applyI18n('wheel.pageTitle');
@@ -200,11 +200,49 @@ function drawKeys(gp: Gamepad): void {
   }
 }
 
+// ---- two players: which wheel is whose (G21) ----
+const playersCard = $('players'), playerRows = $('playerRows'), claimMsg = $('claimMsg');
+const slots: Slot[] = [1, 2];
+const nameChips = new Map<Slot, HTMLElement>();
+let claiming: Slot | null = null;
+let claimRest = new Map<number, Snapshot>();
+for (const s of slots) {
+  const row = document.createElement('div');
+  row.className = 'act';
+  row.innerHTML = '<span class="name"></span><button type="button"></button><div class="chips"><span></span></div>';
+  (row.querySelector('.name') as HTMLElement).textContent = t('wheel.player', { n: s });
+  const btn = row.querySelector('button') as HTMLButtonElement;
+  btn.textContent = t('wheel.claim');
+  btn.addEventListener('click', () => {
+    claiming = claiming === s ? null : s;
+    claimRest = new Map(pads().map(g => [g.index, snapshot(g)]));
+    claimMsg.textContent = claiming ? t('wheel.claiming', { n: s }) : '';
+  });
+  nameChips.set(s, row.querySelector('.chips span') as HTMLElement);
+  playerRows.appendChild(row);
+}
+$('swap').addEventListener('click', () => {
+  const [a, b] = slotPads();
+  if (a && b) { assignSlot(1, b); assignSlot(2, a); }
+});
+function drawPlayers(): void {
+  const all = pads();
+  playersCard.hidden = all.length < 2;
+  if (playersCard.hidden) { claiming = null; return; }
+  if (claiming) {
+    const g = claimedPad(claimRest, all);
+    if (g) { assignSlot(claiming, g); claiming = null; claimMsg.textContent = ''; }
+  }
+  const mine = slotPads(all);
+  slots.forEach((s, i) => { nameChips.get(s)!.textContent = mine[i]?.id ?? t('wheel.noWheel'); });
+}
+
 let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   syncDevices();
+  drawPlayers();
   const gp = currentPad();
   drawLive(gp);
   if (!gp) {

@@ -1427,7 +1427,7 @@ function coopFrame(dt: number, bx: number, by: number): void {
   const st = player.state, c = player.car;
   host.report(SLOT, {
     bx, by, x: st.x, y: c.position.y, z: st.z, h: st.heading, rx: c.rotation.x, rz: c.rotation.z, v: st.v,
-    mode: MODE.id, car: MODE.spawn === 'race' ? RACE_CAR.id : undefined, t: Date.now(),
+    mode: MODE.id, car: MODE.spawn === 'race' ? RACE_CAR.id : undefined, siren: sirenOn, t: Date.now(),
   });
   const o = host.other(SLOT);
   const m = o ? (MODES as Record<string, typeof MODE>)[o.mode] : undefined;
@@ -1438,6 +1438,8 @@ function coopFrame(dt: number, bx: number, by: number): void {
     const rc = o.car ? raceCar(o.car) : null;
     const BV = m.spawn === 'race' && rc ? { ...m.vehicle, glb: `/${rc.glb}`, glbLen: rc.len, glbYaw: rc.yaw } : m.vehicle;
     buddy = createPlayer(BV, o.x, o.z, o.h);
+    // (a helicopter's siren lamps are part of it, G3; a car's come with its model)
+    if (BV.kind === 'heli' && m.lightbar) buddy.car.userData.siren = heliSirenLamps(buddy.car, !!m.searchlight);
     scene.add(buddy.car);
     buddyKey = key;
   }
@@ -1455,6 +1457,21 @@ function coopFrame(dt: number, bx: number, by: number): void {
     if (prop) prop.rotation.z = elapsed * 40;
   } else if (k === 'ground') {
     for (const w of buddy.wheels) (w as THREE.Object3D).rotation.x += (o.v * dt) / 0.42;
+  }
+  // its siren, flashing on the same beat as ours (the game clock is shared)
+  const lamps = bc.userData.siren as SirenLamps | null | undefined;
+  if (lamps) {
+    const phase = Math.floor(elapsed * 5) % 2, on = !!o.siren;
+    for (const [list, beat] of [[lamps.red, 0], [lamps.blue, 1]] as Array<[THREE.Mesh[], number]>) {
+      for (const l of list) {
+        l.visible = on || !!l.userData.always;
+        (l.material as THREE.MeshBasicMaterial).color.setHex(on && phase === beat ? l.userData.lit : l.userData.dim);
+        if (on && phase === beat && nightLights.dark && bc.visible && k !== 'heli') {
+          l.getWorldPosition(_lamp);
+          nightLights.flash({ x: _lamp.x, y: _lamp.y + 0.2, z: _lamp.z, color: beat === 0 ? 0xff2a22 : 0x3a6bff, size: 7, pool: 22, strength: 1.4 });
+        }
+      }
+    }
   }
   // (a soft push apart: coopLink.ts pushApart)
   if (!director.busy && player.crashT <= 0) {

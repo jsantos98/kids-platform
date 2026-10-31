@@ -11,6 +11,8 @@ export interface CoopPos {
   mode: string;
   /** the race car's id in the race */
   car?: string;
+  /** its siren is on */
+  siren?: boolean;
   /** Date.now() of the report */
   t: number;
 }

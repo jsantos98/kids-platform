@@ -51,11 +51,11 @@ for (const s of [1, 2] as Slot[]) {
   halves.append(frames[s]);
 }
 
-// ---- the keyboard: P1 WASD (and E C R Space Esc), P2 the arrows (and Enter, Slash as the siren) ----
+// ---- the keyboard: P1 WASD (and E C R Space Esc), P2 the arrows (and Enter, Slash the siren, Period the camera, Comma reset, Backspace back) ----
 const P1 = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyR', 'Space', 'Escape']);
 const P2 = new Map<string, string>([
   ['ArrowUp', 'ArrowUp'], ['ArrowDown', 'ArrowDown'], ['ArrowLeft', 'ArrowLeft'], ['ArrowRight', 'ArrowRight'],
-  ['Enter', 'Enter'], ['Slash', 'KeyE'], ['Period', 'KeyC'], ['Backspace', 'Escape'],
+  ['Enter', 'Enter'], ['Slash', 'KeyE'], ['Period', 'KeyC'], ['Comma', 'KeyR'], ['Backspace', 'Escape'],
 ]);
 function forward(e: KeyboardEvent): void {
   if (e.repeat) return;

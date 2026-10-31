@@ -998,9 +998,14 @@ const rsize = new THREE.Vector2();
 const GPU_NAME = gpuName(renderer);
 let runStars = 0;
 function updateMissionPanel(): void {
-  missionEl.innerHTML = MODE.id === 'truck'
+  // (a narrow window shows only `.mini`: icons and numbers, nothing to translate)
+  const full = MODE.id === 'truck'
     ? `<span style="color:#e25c5c;font-weight:800">${tr('score.runTruck', { fires: missions.sFires, cats: missions.sCats })}</span><br>${tr('score.totalTruck', { fires: totals.fires, cats: totals.cats })}`
     : `<span style="color:#e25c5c;font-weight:800">${MODE.icon} ${tr('score.run', { n: runStars })}</span><br>${tr('score.total', { n: totals.stars })}`;
+  const mini = MODE.id === 'truck'
+    ? `${MODE.icon} <b style="color:#e25c5c">🔥${missions.sFires} 🐱${missions.sCats}</b> · 🏆 ${totals.fires + totals.cats}`
+    : `${MODE.icon} <b style="color:#e25c5c">⭐${runStars}</b> · 🏆 ${totals.stars}`;
+  missionEl.innerHTML = `<span class="full">${full}</span><span class="mini">${mini}</span>`;
 }
 /** a finished task outside the fire truck's fires/cats */
 function earnStar(msg: string, at: THREE.Vector3): void {

@@ -186,9 +186,16 @@
   /* a narrow window — a half of the two-player page, a small screen: the HUD
      shrinks with it (index.ts fitUi sets --ui from the window's width) */
   body.compact #hudTR, body.compact #guide, body.compact #prompt, body.compact #camLabel, body.compact #sirenBtn,
-  body.compact #homeBtn, body.compact #muteBtn, body.compact #musicBtn, body.compact #islandPill, body.compact #minimap,
+  body.compact #homeBtn, body.compact #muteBtn, body.compact #musicBtn, body.compact #islandPill,
   body.compact #buddy, body.compact #statusLine { zoom: var(--ui, 1); }
   body.compact #statusLine { max-width: calc((100vw - 24px) * .5 / var(--ui, 1)); }
+  /* (the score panel is two lines of words, mostly empty, in a half: there it
+     is one small line of icons and numbers; the minimap is a smaller square) */
+  #mission .mini { display: none; }
+  body.compact #mission .full { display: none; }
+  body.compact #mission .mini { display: inline; }
+  body.compact #mission { padding: 5px 12px; min-width: 0; border-radius: 16px; text-align: center; white-space: nowrap; line-height: 1.4; }
+  body.compact #minimap { width: clamp(100px, 19vh, 150px); height: clamp(100px, 19vh, 150px); border-width: 3px; border-radius: 16px; }
 </style>
 </head>
 <body>

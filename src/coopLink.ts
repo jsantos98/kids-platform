@@ -45,3 +45,22 @@ export function withCoop(url: string): string {
   } catch { /* no host: start on the default island */ }
   return u.href;
 }
+
+/** two vehicles at the same height don't share a spot: how far THIS half moves
+ * its vehicle this frame — half the overlap, at most 0.4 m (the other half does
+ * the same, so together they part; a soft push, never a bump). Exactly on top
+ * of each other — both just started — player 1 steps to one side and player 2
+ * to the other. Not at the same height (a plane over a car): none. */
+export function pushApart(
+  me: { x: number; y: number; z: number; heading: number; radius: number },
+  other: { x: number; y: number; z: number; radius: number },
+  slot: 1 | 2,
+): { dx: number; dz: number } {
+  if (Math.abs(other.y - me.y) >= 3) return { dx: 0, dz: 0 };
+  const dx = me.x - other.x, dz = me.z - other.z, d = Math.hypot(dx, dz), min = me.radius + other.radius;
+  if (d >= min) return { dx: 0, dz: 0 };
+  const k = Math.min(0.4, (min - d) * 0.5), sgn = slot === 1 ? 1 : -1;
+  return d > 0.05
+    ? { dx: (dx / d) * k, dz: (dz / d) * k }
+    : { dx: Math.cos(me.heading) * sgn * k, dz: -Math.sin(me.heading) * sgn * k };
+}

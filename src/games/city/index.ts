@@ -37,7 +37,7 @@ import { Handover } from './handover.js';
 import { PatrolHeli } from './patrol.js';
 import { IslandManager } from './island/manager.js';
 import { setSimEpoch } from './island/sim.js';
-import type { CoopHost } from '../../coopLink.js';
+import { pushApart, type CoopHost } from '../../coopLink.js';
 import { setCarDrawScale } from './island/cars.js';
 import { setWalkerDrawScale } from './island/walkers.js';
 import type { BakedTemplate } from '../../engine/assets.js';
@@ -1455,6 +1455,11 @@ function coopFrame(dt: number, bx: number, by: number): void {
     if (prop) prop.rotation.z = elapsed * 40;
   } else if (k === 'ground') {
     for (const w of buddy.wheels) (w as THREE.Object3D).rotation.x += (o.v * dt) / 0.42;
+  }
+  // (a soft push apart: coopLink.ts pushApart)
+  if (!director.busy && player.crashT <= 0) {
+    const mv = pushApart({ x: st.x, y: c.position.y, z: st.z, heading: st.heading, radius: player.V.radius }, { x: o.x, y: o.y, z: o.z, radius: buddy.V.radius }, SLOT);
+    st.x += mv.dx; st.z += mv.dz;
   }
 }
 

@@ -21,7 +21,7 @@ import { initInput, isDown, readDriveInput, pointerX } from '../../engine/input.
 import { setupDevCapture } from '../../engine/capture.js';
 import { createPlayer, physicsStep, startCrash, touchIsBump, heliSirenLamps, onLand, HELI_ALT, PLANE_ALT, type SirenLamps } from './player.js';
 import { overlapDepth } from './island/obb.js';
-import { modeFromURL } from './modes.js';
+import { modeFromURL, MODES } from './modes.js';
 import { Course } from './course.js';
 import { Searchlight, Winch, SPOT_AHEAD, SPOT_R, SPOT_GRACE } from './heliFx.js';
 import { Breadcrumbs, SeaCrumbs, type Spot } from './breadcrumb.js';
@@ -132,7 +132,7 @@ const AT = (() => {
 const host = (() => {
   try {
     return COOP && window.parent !== window
-      ? (window.parent as unknown as { __coop?: { report(slot: 1 | 2, p: { bx: number; by: number; x: number; z: number; mode: string; t: number }): void; other(slot: 1 | 2): { x: number; z: number; t: number } | null } }).__coop ?? null
+      ? (window.parent as unknown as { __coop?: { report(slot: 1 | 2, p: { bx: number; by: number; x: number; z: number; mode: string; t: number }): void; other(slot: 1 | 2): { x: number; z: number; mode: string; t: number } | null } }).__coop ?? null
       : null;
   } catch { return null; }
 })();
@@ -860,6 +860,11 @@ const minimap = new Minimap(document.getElementById('minimap') as HTMLCanvasElem
     const st = V.kind === 'rail' ? nextStation() : null;
     return [
       ...robbers.filter(r => r.active).map(r => ({ x: r.x, z: r.z, icon: GOAL_ICON.robber })),
+      // (two players, G21: the other player's vehicle, on the rim pointing the way when it is off the map)
+      ...(() => {
+        const o = host?.other(SLOT);
+        return o && Date.now() - o.t < 4000 ? [{ x: o.x, z: o.z, icon: (MODES as Record<string, { icon: string }>)[o.mode]?.icon ?? '👥' }] : [];
+      })(),
       ...(course?.gates ?? []).filter(g => !g.passed).map(g => ({ x: g.x, z: g.z, icon: GOAL_ICON[course!.kind] })),
       ...(st ? [{ x: st.x, z: st.z, icon: GOAL_ICON.station }] : []),
       ...(pirates?.ships ?? []).filter(s => s.active).map(s => ({ x: s.x, z: s.z, icon: GOAL_ICON[s.kind] })),

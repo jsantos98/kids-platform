@@ -37,6 +37,7 @@ import { Handover } from './handover.js';
 import { PatrolHeli } from './patrol.js';
 import { IslandManager } from './island/manager.js';
 import { setSimEpoch } from './island/sim.js';
+import type { CoopHost } from '../../coopLink.js';
 import { setCarDrawScale } from './island/cars.js';
 import { setWalkerDrawScale } from './island/walkers.js';
 import type { BakedTemplate } from '../../engine/assets.js';
@@ -129,12 +130,8 @@ const AT = (() => {
   return m ? { bx: Number(m[1]), by: Number(m[2]) } : null;
 })();
 /** the host page's shared state (null alone) */
-const host = (() => {
-  try {
-    return COOP && window.parent !== window
-      ? (window.parent as unknown as { __coop?: { report(slot: 1 | 2, p: { bx: number; by: number; x: number; z: number; mode: string; t: number }): void; other(slot: 1 | 2): { x: number; z: number; mode: string; t: number } | null } }).__coop ?? null
-      : null;
-  } catch { return null; }
+const host: CoopHost | null = (() => {
+  try { return COOP && window.parent !== window ? (window.parent as unknown as { __coop?: CoopHost }).__coop ?? null : null; } catch { return null; }
 })();
 setSimEpoch(CLOCK0);
 /** where the other player is, as an arrow and a distance under the home button
@@ -1419,6 +1416,48 @@ function groundBump(withCar: boolean): void {
 }
 
 // ---- main loop ----
+// ---- two players: the other player's vehicle in this world (G21) ----
+// Each half reports how its vehicle is posed every frame; the other half draws a
+// copy of it where it is (a ghost: nothing collides with it, and the island's own
+// cars and people don't mind it)
+let buddy: ReturnType<typeof createPlayer> | null = null;
+let buddyKey = '';
+function coopFrame(dt: number, bx: number, by: number): void {
+  if (!host) return;
+  const st = player.state, c = player.car;
+  host.report(SLOT, {
+    bx, by, x: st.x, y: c.position.y, z: st.z, h: st.heading, rx: c.rotation.x, rz: c.rotation.z, v: st.v,
+    mode: MODE.id, car: MODE.spawn === 'race' ? RACE_CAR.id : undefined, t: Date.now(),
+  });
+  const o = host.other(SLOT);
+  const m = o ? (MODES as Record<string, typeof MODE>)[o.mode] : undefined;
+  if (!o || !m || Date.now() - o.t > 4000) { if (buddy) buddy.car.visible = false; return; }
+  const key = `${o.mode}|${o.car ?? ''}`;
+  if (key !== buddyKey || !buddy) {
+    if (buddy) scene.remove(buddy.car);
+    const rc = o.car ? raceCar(o.car) : null;
+    const BV = m.spawn === 'race' && rc ? { ...m.vehicle, glb: `/${rc.glb}`, glbLen: rc.len, glbYaw: rc.yaw } : m.vehicle;
+    buddy = createPlayer(BV, o.x, o.z, o.h);
+    scene.add(buddy.car);
+    buddyKey = key;
+  }
+  const bc = buddy.car;
+  // (past the fog it is only a speck: not drawn)
+  bc.visible = Math.hypot(o.x - st.x, o.z - st.z) < 700;
+  bc.position.set(o.x, o.y, o.z);
+  bc.rotation.set(o.rx, o.h, o.rz);
+  const k = buddy.V.kind;
+  if (k === 'heli') {
+    (bc.userData.mainRotor as THREE.Object3D | undefined)?.rotation.set(0, elapsed * 22, 0);
+    (bc.userData.tailRotor as THREE.Object3D | undefined)?.rotation.setFromVector3(new THREE.Vector3(elapsed * 30, 0, 0));
+  } else if (k === 'plane') {
+    const prop = bc.userData.prop as THREE.Object3D | undefined;
+    if (prop) prop.rotation.z = elapsed * 40;
+  } else if (k === 'ground') {
+    for (const w of buddy.wheels) (w as THREE.Object3D).rotation.x += (o.v * dt) / 0.42;
+  }
+}
+
 const tick = (): void => {
   timeFrame();
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1431,7 +1470,6 @@ const tick = (): void => {
   // (the two-player host learns where this half is: a player back from the
   // garage comes in on the other's island)
   if (host && Math.floor(elapsed * 2) !== Math.floor((elapsed - dt) * 2)) {
-    host.report(SLOT, { bx: here.bx, by: here.by, x: st.x, z: st.z, mode: MODE.id, t: Date.now() });
     const o = host.other(SLOT);
     if (buddyEl) {
       if (!o || Date.now() - o.t > 4000) buddyEl.style.display = 'none';
@@ -1787,6 +1825,7 @@ const tick = (): void => {
     player.car.rotation.z = -input.steer * Math.min(Math.abs(st.v) / 16, 1) * 0.04;
     for (const w of player.wheels) (w as THREE.Object3D).rotation.x += (st.v * dt) / 0.42;
   }
+  coopFrame(dt, here.bx, here.by);
 
   // the lightbar sits on the kit model's roof once it has loaded
   if (!airborne && player.car.userData.top && !sirenBar.group.userData.placed) {

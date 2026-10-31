@@ -6,24 +6,15 @@
 // (an iframe that isn't focused may see no gamepad, so the pads are read here)
 // and the keyboard (P1 WASD, P2 the arrows, forwarded to their own half).
 import { rollStart } from './engine/daylight';
+import type { CoopHost, CoopPos } from './coopLink';
 
 export type Slot = 1 | 2;
-export interface CoopPos { bx: number; by: number; x: number; z: number; mode: string; t: number }
 
 const q = new URLSearchParams(location.search);
 const seed = q.get('seed') !== null && Number.isFinite(Number(q.get('seed'))) ? Number(q.get('seed')) : 1 + ((Math.random() * 999999999) | 0);
 const time = q.get('time') ?? rollStart();
 const epoch = Date.now();
 const where: Partial<Record<Slot, CoopPos>> = {};
-
-export interface CoopHost {
-  seed: number; time: string;
-  /** seconds of game clock now: what a copy that starts now begins at */
-  clock(): number;
-  report(slot: Slot, pos: CoopPos): void;
-  other(slot: Slot): CoopPos | null;
-  pads(): Gamepad[];
-}
 
 const host: CoopHost = {
   seed, time,
@@ -43,6 +34,7 @@ function pageFor(slot: Slot): string {
   const m = q.get(`m${slot}`);
   const p = new URLSearchParams({ coop: '1', slot: String(slot), seed: String(seed), time });
   if (q.get('stats') === '1') p.set('stats', '1');
+  if (q.get('debugsea') === '1') p.set('debugsea', '1');
   if (m) { p.set('mode', m); p.set('clock', host.clock().toFixed(2)); return `play/city.html?${p}`; }
   return `index.html?${p}`;
 }

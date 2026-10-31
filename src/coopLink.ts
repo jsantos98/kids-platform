@@ -2,10 +2,28 @@
 // carry the world they are part of — the host's seed and time of day, the
 // game clock now (so the trains and the day agree with the other half) and the
 // island the other player is on (a player back from the garage comes in there).
-interface Host {
-  clock(): number;
-  other(slot: 1 | 2): { bx: number; by: number } | null;
+/** where a player is and how it is posed (what the other half draws a copy of) */
+export interface CoopPos {
+  bx: number; by: number;
+  x: number; y: number; z: number;
+  /** heading, then pitch and roll of the vehicle, and its signed speed */
+  h: number; rx: number; rz: number; v: number;
+  mode: string;
+  /** the race car's id in the race */
+  car?: string;
+  /** Date.now() of the report */
+  t: number;
 }
+/** what the two-player page (coop.ts) gives its halves, as `window.parent.__coop` */
+export interface CoopHost {
+  seed: number; time: string;
+  /** seconds of game clock now: what a copy that starts now begins at */
+  clock(): number;
+  report(slot: 1 | 2, pos: CoopPos): void;
+  other(slot: 1 | 2): CoopPos | null;
+  pads(): Gamepad[];
+}
+type Host = CoopHost;
 
 /** is this page a half of the two-player page? */
 export const IS_COOP = new URLSearchParams(location.search).get('coop') === '1';

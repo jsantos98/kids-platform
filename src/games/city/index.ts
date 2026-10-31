@@ -510,7 +510,7 @@ let seaNear = 0, seaCheck = 0, lastCount = -1;
 function goHome(): void {
   const u = new URL('../index.html', location.href);
   // (a half of the two-player page goes to its own garage, still in the same world)
-  if (COOP) for (const k of ['coop', 'slot', 'seed', 'time', 'stats']) { const v = q.get(k); if (v !== null) u.searchParams.set(k, v); }
+  if (COOP) for (const k of ['coop', 'slot', 'seed', 'time', 'stats', 'quality']) { const v = q.get(k); if (v !== null) u.searchParams.set(k, v); }
   location.href = u.href;
 }
 document.getElementById('homeBtn')!.addEventListener('click', goHome);

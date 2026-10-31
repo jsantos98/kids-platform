@@ -34,6 +34,11 @@ function pageFor(slot: Slot): string {
   const m = q.get(`m${slot}`);
   const p = new URLSearchParams({ coop: '1', slot: String(slot), seed: String(seed), time });
   if (q.get('stats') === '1') p.set('stats', '1');
+  // (two games at once: each starts at Low unless a level was chosen — ?quality= picks one)
+  // (a level the grown-ups chose for this PC in the garage stays)
+  let saved: string | null = null;
+  try { saved = localStorage.getItem('game.quality'); } catch { /* none */ }
+  p.set('quality', q.get('quality') ?? (saved && saved !== 'auto' ? saved : 'low'));
   if (q.get('debugsea') === '1') p.set('debugsea', '1');
   if (m) { p.set('mode', m); p.set('clock', host.clock().toFixed(2)); return `play/city.html?${p}`; }
   return `index.html?${p}`;

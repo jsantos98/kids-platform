@@ -75,6 +75,12 @@ interface Walker {
   /** which body (an index into the island's instanced meshes) and its size */
   body: number;
   size: number;
+  /** this frame: scurrying from a vehicle, held at a kerb, and the way it faces
+   * (kept so the crowd can be drawn apart from stepping it — and by the other
+   * half of a two-player window, G21) */
+  run: boolean;
+  wait: boolean;
+  face: number;
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
@@ -137,7 +143,7 @@ export class IslandWalkers {
         const size = pet ? 0.9 + r() * 0.3 : 1;
         this.walkers.push({
           edge: e.id, dir: r() < 0.5 ? -1 : 1, s, side, speed: (pet ? 1.2 : 0.8) + r() * 0.6,
-          phase: r() * 10, pet, fx: 0, fz: 0, plan: null, path: null, cross: null, xing: -1, xingOn: false, x: this.ox + p.x, z: this.oz + p.z, r, body, size,
+          phase: r() * 10, pet, fx: 0, fz: 0, plan: null, path: null, cross: null, xing: -1, xingOn: false, x: this.ox + p.x, z: this.oz + p.z, r, body, size, run: false, wait: false, face: 0,
         });
         placed = true;
       }
@@ -223,10 +229,9 @@ export class IslandWalkers {
   /** advance the crowd at game time t; `threat` is a ground vehicle to get
    * out of the way of (or null), `rail` the trains they wait for at level
    * crossings (null: none), `viewer` decides who is drawn */
-  update(dt: number, t: number, rail: Railway | null, threat: Threat | null, viewer: THREE.Vector3 | null, draw: boolean,
-         cars: Array<{ x: number; z: number; v?: number; h?: number }> | null = null): void {
+  update(dt: number, t: number, rail: Railway | null, threatMain: Threat | null, viewer: THREE.Vector3 | null, draw: boolean,
+         cars: Array<{ x: number; z: number; v?: number; h?: number }> | null = null, others: readonly Threat[] = []): void {
     const g = this.graph;
-    const used = this.meshes.map(() => 0);
     const cws = crosswalksFor(this.bx, this.by);
     for (const w of this.walkers) {
       let e = g.edges[w.edge];
@@ -373,6 +378,10 @@ export class IslandWalkers {
       }
       let x = this.ox + p.x + w.fx, z = this.oz + p.z + w.fz;
       let running = false;
+      // (the kid's vehicle, or — in a two-player window, G21 — the other
+      // player's if it is nearer this walker)
+      let threat = threatMain;
+      for (const o of others) if (!threat || (o.x - x) ** 2 + (o.z - z) ** 2 < (threat.x - x) ** 2 + (threat.z - z) ** 2) threat = o;
       if (threat) {
         const fx = Math.sin(threat.heading), fz = Math.cos(threat.heading);
         const nx = fz, nz = -fx;
@@ -421,20 +430,48 @@ export class IslandWalkers {
         z = this.oz + p.z + w.fz;
       }
       w.x = x; w.z = z;
-      if (!draw) continue;
-      const near = !viewer || Math.hypot(x - viewer.x, z - viewer.z) < DRAW_R;
+      w.run = running; w.wait = waiting;
+      w.face = running && threat ? Math.atan2(x - threat.x, z - threat.z) : Math.atan2(fhx, fhz);
+    }
+    if (draw) this.render(dt, viewer);
+  }
+
+  /** a two-player window's second half: this island is simulated by the other
+   * half, so take its people as they are (not their own random streams) and
+   * draw them (G21) */
+  mirror(src: readonly Walker[], dt: number, viewer: THREE.Vector3 | null): void {
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i], o = src[i];
+      w.edge = o.edge; w.dir = o.dir; w.s = o.s; w.side = o.side; w.speed = o.speed;
+      w.fx = o.fx; w.fz = o.fz; w.plan = o.plan; w.path = o.path ? { ...o.path } : null; w.cross = o.cross;
+      w.xing = o.xing; w.xingOn = o.xingOn; w.x = o.x; w.z = o.z;
+      w.run = o.run; w.wait = o.wait; w.face = o.face;
+    }
+    this.render(dt, viewer);
+  }
+
+  /** the other half's crowd is this one's twin: the same people, in the same
+   * order and bodies (the mirror copies one for one) */
+  twin(src: readonly Walker[]): boolean {
+    return src.length === this.walkers.length && src.every((o, i) => o.body === this.walkers[i].body && o.pet === this.walkers[i].pet);
+  }
+
+  /** draw the people near the viewer, packed into their body's mesh */
+  private render(dt: number, viewer: THREE.Vector3 | null): void {
+    const used = this.meshes.map(() => 0);
+    for (const w of this.walkers) {
+      const near = !viewer || Math.hypot(w.x - viewer.x, w.z - viewer.z) < DRAW_R;
       const im = this.meshes[w.body];
       if (!near || !im) continue;
-      w.phase += dt * (running ? (w.pet ? 16 : 14) : waiting ? 0 : 6);
+      w.phase += dt * (w.run ? (w.pet ? 16 : 14) : w.wait ? 0 : 6);
       // (up on a bridge deck where the sidewalk crosses the river)
-      const dk = deckAt(x, z);
+      const dk = deckAt(w.x, w.z);
       const y0 = dk && dk.kind === 'road' ? dk.y : 0;
-      _p.set(x, y0 + 0.1 + Math.abs(Math.sin(w.phase)) * (running ? 0.16 : w.pet ? 0.06 : 0.04), z);
-      _e.set(running ? (w.pet ? 0.1 : 0.18) : 0,
-        running && threat ? Math.atan2(x - threat.x, z - threat.z) : Math.atan2(fhx, fhz), 0);
+      _p.set(w.x, y0 + 0.1 + Math.abs(Math.sin(w.phase)) * (w.run ? 0.16 : w.pet ? 0.06 : 0.04), w.z);
+      _e.set(w.run ? (w.pet ? 0.1 : 0.18) : 0, w.face, 0);
       im.setMatrixAt(used[w.body]++, _m.compose(_p, _q.setFromEuler(_e), _s.setScalar(w.size)));
     }
-    if (draw) this.meshes.forEach((im, bi) => {
+    this.meshes.forEach((im, bi) => {
       if (!im) return;
       im.count = used[bi];
       im.instanceMatrix.needsUpdate = true;

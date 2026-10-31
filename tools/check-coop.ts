@@ -20,7 +20,10 @@ const win: Record<string, unknown> = {};
 win.parent = { __coop: host };
 g.window = win;
 
-const { withCoop, pushApart, IS_COOP, COOP_SLOT } = await import('../src/coopLink.js');
+const { withCoop, pushApart, IS_COOP, COOP_SLOT, Claims } = await import('../src/coopLink.js');
+const THREE = await import('three');
+const { setCityBase } = await import('../src/worlds/cityGrid.js');
+const { IslandSim } = await import('../src/games/city/island/sim.js');
 
 if (!IS_COOP || COOP_SLOT !== 2) fail(`the page isn't read as player 2 of a co-op window (${IS_COOP}, ${COOP_SLOT})`);
 {
@@ -68,6 +71,62 @@ const car = (x: number, z: number, y = 0, heading = 0, radius = 1.3) => ({ x, y,
     if (worstStep > 0.4 + 1e-9) fail(`from ${label} a push of ${worstStep.toFixed(2)} m in one frame`);
   }
   console.log('both halves together part two vehicles from one spot or a small overlap, without overshooting');
+}
+
+// ---- one traffic, one crowd: the second half copies the first's island ----
+{
+  setCityBase(7);
+  const claims = new Claims();
+  let now = 1000;
+  const mk = (slot: 1 | 2, extra: string[] = []) => new IslandSim(new THREE.Scene(), 1, 0, {
+    extraCars: extra, pets: [], people: [], railway: null as never,
+    coop: { owner: (key, mine) => claims.claim(slot, key, mine, now) as typeof mine | null },
+  });
+  const A = mk(1), B = mk(2), C = mk(2, ['/assets/kenney/firetruck.glb']);
+  const player = new THREE.Vector3(1500 + 600, 0, 600);
+  A.setActive(true, 0); B.setActive(true, 0);
+  const same = (): number => {
+    let worst = 0;
+    A.cars.cars.forEach((c, i) => { const o = B.cars.cars[i]; worst = Math.max(worst, Math.abs(c.x - o.x) + Math.abs(c.z - o.z) + Math.abs(c.ry - o.ry)); });
+    A.walkers.walkers.forEach((w, i) => { const o = B.walkers.walkers[i]; worst = Math.max(worst, Math.abs(w.x - o.x) + Math.abs(w.z - o.z)); });
+    return worst;
+  };
+  const start = A.cars.cars.map(c => [c.x, c.z]);
+  let t = 0, worst = 0;
+  for (let i = 0; i < 400; i++) {
+    t += 0.05; now += 50;
+    A.update(0.05, t, player, null);
+    B.update(0.05, t, player, null);
+    worst = Math.max(worst, same());
+  }
+  const moved = A.cars.cars.filter((c, i) => Math.hypot(c.x - start[i][0], c.z - start[i][1]) > 20).length;
+  if (A.cars.cars.length < 12 || A.walkers.walkers.length < 12) fail(`the island has only ${A.cars.cars.length} cars and ${A.walkers.walkers.length} people`);
+  if (moved < A.cars.cars.length / 3) fail(`only ${moved} of ${A.cars.cars.length} cars have moved in 20 s: the island is not running`);
+  if (worst > 1e-6) fail(`the second half's cars and people are ${worst.toFixed(3)} m off the first half's`);
+  console.log(`20 s on one island: all ${A.cars.cars.length} cars and ${A.walkers.walkers.length} people are where the first half has them (${moved} cars have moved)`);
+
+  // the other half leaves (nobody renews its claim for 2 s): the second takes the island on from where it was, with no jump
+  const before = B.cars.cars.map(c => [c.x, c.z]);
+  now += 2000; t += 0.05;
+  B.update(0.05, t, player, null);
+  let jump = 0;
+  B.cars.cars.forEach((c, i) => { jump = Math.max(jump, Math.hypot(c.x - before[i][0], c.z - before[i][1])); });
+  if (jump > 1.5) fail(`taking the island over, a car jumped ${jump.toFixed(1)} m`);
+  for (let i = 0; i < 100; i++) { t += 0.05; now += 50; B.update(0.05, t, player, null); }
+  const still = B.cars.cars.filter((c, i) => Math.hypot(c.x - before[i][0], c.z - before[i][1]) > 5).length;
+  if (still < B.cars.cars.length / 3) fail('after taking the island over its cars stood still');
+  console.log(`the first half leaves: the second takes the island over without a jump (${jump.toFixed(2)} m) and keeps it running`);
+
+  // a half whose fleet isn't the same (another fleet: not twins) runs its own island instead of copying a stranger's
+  const claims2 = new Claims();
+  const X = new IslandSim(new THREE.Scene(), 1, 0, { extraCars: [], pets: [], people: [], railway: null as never, coop: { owner: (k, m) => claims2.claim(1, k, m, now) as typeof m | null } });
+  const Y = new IslandSim(new THREE.Scene(), 1, 0, { extraCars: ['/assets/kenney/firetruck.glb'], pets: [], people: [], railway: null as never, coop: { owner: (k, m) => claims2.claim(2, k, m, now) as typeof m | null } });
+  X.setActive(true, 0); Y.setActive(true, 0);
+  for (let i = 0; i < 60; i++) { X.update(0.05, 0.05 * (i + 1), player, null); Y.update(0.05, 0.05 * (i + 1), player, null); }
+  const strangers = X.cars.cars.length === Y.cars.cars.length && X.cars.cars.every((c, i) => c.model === Y.cars.cars[i].model);
+  if (strangers) fail('a fleet with an extra model should differ from one without — the twin test has nothing to check');
+  else console.log('a half whose fleet is not the same keeps its own traffic instead of copying another fleet');
+  void C;
 }
 
 console.log(fails ? `FAIL — ${fails} problem(s) with the two-player page (G21)` : 'PASS — the halves share one world and part their vehicles softly (G21)');

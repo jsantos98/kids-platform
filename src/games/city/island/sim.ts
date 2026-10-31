@@ -33,6 +33,10 @@ export interface SimOptions {
   people: BakedTemplate[];
   /** the world's trains (the cars hold at level crossings for them) */
   railway: Railway;
+  /** a two-player window (G21): says which half simulates an island — null if
+   * this one does (and keeps the claim fresh), else the other half's twin of
+   * it, whose state this one draws instead of stepping its own */
+  coop?: { owner(key: string, mine: IslandSim): IslandSim | null };
 }
 
 export class IslandSim {
@@ -85,8 +89,18 @@ export class IslandSim {
 
   /** one frame: `player` is where the kid is (world), `threat` the ground
    * vehicle people scurry from (null when flying/sailing) */
-  update(dt: number, elapsed: number, player: THREE.Vector3, threat: Threat | null, chasers: readonly Chaser[] = []): void {
+  update(dt: number, elapsed: number, player: THREE.Vector3, threat: Threat | null, chasers: readonly Chaser[] = [], others: readonly Threat[] = []): void {
     if (!this.active) return;
+    // (two players: the other half simulates this island — copy it instead)
+    const src = this.opts.coop?.owner(this.key, this) ?? null;
+    if (src && this.twinOf(src)) {
+      this.lagging = false;
+      this.simTime = elapsed;
+      this.cars.mirror(src.cars.cars, player);
+      this.walkers.mirror(src.walkers.walkers, dt, player);
+      this.fleet.update(this.simTime);
+      return;
+    }
     if (this.lagging) {
       const t0 = performance.now();
       while (this.simTime + STEP < elapsed && performance.now() - t0 < CATCH_UP_BUDGET_MS) {
@@ -96,17 +110,26 @@ export class IslandSim {
       this.lagging = false;
       dt = elapsed - this.simTime;
     }
-    this.tick(dt, elapsed, player, threat, true, chasers);
+    this.tick(dt, elapsed, player, threat, true, chasers, others);
   }
 
-  private tick(dt: number, t: number, player: THREE.Vector3 | null, threat: Threat | null, draw: boolean, chasers: readonly Chaser[] = []): void {
+  /** is `src` this island's twin (the same fleet and crowd, car for car and
+   * person for person)? checked once per source */
+  private twins = new WeakMap<IslandSim, boolean>();
+  private twinOf(src: IslandSim): boolean {
+    let ok = this.twins.get(src);
+    if (ok === undefined) { ok = this.cars.twin(src.cars.cars) && this.walkers.twin(src.walkers.walkers); this.twins.set(src, ok); }
+    return ok;
+  }
+
+  private tick(dt: number, t: number, player: THREE.Vector3 | null, threat: Threat | null, draw: boolean, chasers: readonly Chaser[] = [], others: readonly Threat[] = []): void {
     this.simTime = t;
     // (the cars stop for the walkers on their crossings, the walkers wait
     // at the corners for the cars — each sees the other's last step)
     // (cars queue behind the kid's road vehicle — its footprint is the
     // walkers' threat; a flying one passes nothing to wait behind)
-    this.cars.update(dt, t, this.opts.railway, player, draw, this.walkers.walkers, threat, chasers);
-    this.walkers.update(dt, t, this.opts.railway, threat, player, draw, this.cars.cars);
+    this.cars.update(dt, t, this.opts.railway, player, draw, this.walkers.walkers, threat, chasers, others);
+    this.walkers.update(dt, t, this.opts.railway, threat, player, draw, this.cars.cars, others);
     if (draw) this.fleet.update(this.simTime);
   }
 

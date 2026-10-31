@@ -326,8 +326,10 @@ export class IslandCars {
    */
   update(dt: number, elapsed: number, rail: Railway | null, player: THREE.Vector3 | null, draw: boolean,
          walkers: Array<{ x: number; z: number; xing?: number; xingOn?: boolean }> | null = null, road: Threat | null = null,
-         chasers: readonly Chaser[] = []): void {
+         chasers: readonly Chaser[] = [], others: readonly Threat[] = []): void {
     const g = this.graph;
+    // (the kid's road vehicle and, in a two-player window, the other player's: G21)
+    const roads: readonly Threat[] = road ? [road, ...others] : others;
     // the crosswalks somebody is waiting at or crossing (the walkers say)
     const cws = crosswalksFor(this.bx, this.by);
     // (busy: somebody waiting at the kerb or out on it — a car that can still
@@ -442,15 +444,18 @@ export class IslandCars {
      * only seen 16 m out, stopping 6 m short of its centre, which a 6.6 m
      * truck and a 4.4 m car overlap (the push felt like being rammed) */
     const forPlayer = (c: Car, h: number, v: number): number => {
-      if (!road) return v;
-      const fx = Math.sin(h), fz = Math.cos(h);
-      const dx = road.x - c.x, dz = road.z - c.z;
-      const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
-      if (ahead <= 0 || ahead > 40 || Math.abs(side) > road.halfW + 1.8) return v;
-      const room = ahead - road.halfL - c.len / 2 - 2.5;
-      if (room < 5) c.kid = true;
-      // (v² = 2·a·d: from here, stopping in `room` at a gentle 4 m/s²)
-      return Math.min(v, Math.sqrt(Math.max(0, 8 * room)));
+      let out = v;
+      for (const R of roads) {
+        const fx = Math.sin(h), fz = Math.cos(h);
+        const dx = R.x - c.x, dz = R.z - c.z;
+        const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
+        if (ahead <= 0 || ahead > 40 || Math.abs(side) > R.halfW + 1.8) continue;
+        const room = ahead - R.halfL - c.len / 2 - 2.5;
+        if (room < 5) c.kid = true;
+        // (v² = 2·a·d: from here, stopping in `room` at a gentle 4 m/s²)
+        out = Math.min(out, Math.sqrt(Math.max(0, 8 * room)));
+      }
+      return out;
     };
     const follow = (gap: number, v: number): number => (gap < 16 ? Math.min(v, Math.max(0, (gap - 7) * 0.9)) : v);
     /** the getaway cars in the lane ahead: queue behind them as behind the
@@ -728,11 +733,11 @@ export class IslandCars {
         vTarget = forPlayer(c, c.h, vTarget);
         vTarget = forChasers(c, c.h, vTarget);
         let dodge = 0;
-        if (road) {
+        for (const R of roads) {
           const hx = e.ux * c.dir, hz = e.uz * c.dir;
-          const dx = road.x - c.x, dz = road.z - c.z;
+          const dx = R.x - c.x, dz = R.z - c.z;
           const side = -dx * hz + dz * hx;
-          if (Math.hypot(dx, dz) < 6) dodge = side > 0 ? -1.2 : 1.8; // away from the player, kerb-ward by default
+          if (Math.hypot(dx, dz) < 6) { dodge = side > 0 ? -1.2 : 1.8; break; } // away from the player, kerb-ward by default
         }
         // (a getaway car fleeing up behind: to the kerb, slower — it passes;
         // and while it's alongside this car doesn't start its turn across it)
@@ -770,7 +775,31 @@ export class IslandCars {
       c.kid = false;
     }
     if (!draw) return;
-    // ---- draw: the cars near the player, packed into their model's mesh ----
+    this.drawFleet(player);
+  }
+
+  /** a two-player window's second half: this island is simulated by the other
+   * half, so take its cars' state as it is (not the cars' own random streams)
+   * and draw them (G21) */
+  mirror(src: readonly Car[], player: THREE.Vector3 | null): void {
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i], o = src[i];
+      c.edge = o.edge; c.dir = o.dir; c.next = o.next; c.s = o.s; c.speed = o.speed; c.v = o.v; c.dodge = o.dodge;
+      c.round = o.round ? { ...o.round } : undefined;
+      c.x = o.x; c.z = o.z; c.h = o.h; c.ry = o.ry;
+      c.kid = o.kid; c.held = o.held; c.honked = o.honked; c.yieldT = o.yieldT; c.deepT = o.deepT;
+    }
+    this.drawFleet(player);
+  }
+
+  /** the other half's fleet is this one's twin: the same cars, in the same order
+   * and models (the mirror copies car for car) */
+  twin(src: readonly Car[]): boolean {
+    return src.length === this.cars.length && src.every((o, i) => o.model === this.cars[i].model && o.len === this.cars[i].len);
+  }
+
+  /** the cars near the player, packed into their model's mesh */
+  private drawFleet(player: THREE.Vector3 | null): void {
     const used = this.meshes.map(() => 0);
     const nl = nightLights(), lamps = nl?.dark && player ? nl : null;
     for (const c of this.cars) {

@@ -36,6 +36,7 @@ import { landmarksFor, nearestLandmark, LANDMARK_ICON, type LandmarkKind } from 
 import { Handover } from './handover.js';
 import { PatrolHeli } from './patrol.js';
 import { IslandManager } from './island/manager.js';
+import type { Threat } from './island/walkers.js';
 import { setSimEpoch } from './island/sim.js';
 import { pushApart, type CoopHost } from '../../coopLink.js';
 import { setCarDrawScale } from './island/cars.js';
@@ -715,7 +716,10 @@ const railway = new Railway(scene);
 const islands = new IslandManager(scene, {
   railway,
   // unless the kid drives it, one of the AI vehicles is the fire truck
-  extraCars: MODE.id !== 'truck' ? ['/assets/kenney/firetruck.glb'] : [],
+  // (in a two-player window both halves' fleets must be twins, so both have it)
+  extraCars: COOP || MODE.id !== 'truck' ? ['/assets/kenney/firetruck.glb'] : [],
+  // (two players: the other half may simulate an island's traffic and people — copy it)
+  coop: host ? { owner: (key, mine) => host.claim(SLOT, key, mine) as typeof mine | null } : undefined,
   pets: PET_NAMES.map(pickTpl).filter((t): t is BakedTemplate => !!t),
   people: PED_NAMES.map(pickTpl).filter((t): t is BakedTemplate => !!t),
 });
@@ -1421,6 +1425,12 @@ function groundBump(withCar: boolean): void {
 // copy of it where it is (a ghost: nothing collides with it, and the island's own
 // cars and people don't mind it)
 let buddy: ReturnType<typeof createPlayer> | null = null;
+/** the other player's road vehicle, as a footprint the island's cars and people keep clear of */
+function otherRoads(): Threat[] {
+  const o = host?.other(SLOT);
+  if (!o || !o.fp || Date.now() - o.t > 1000) return [];
+  return [{ x: o.x, z: o.z, heading: o.h, v: o.v, halfL: o.fp.halfL, halfW: o.fp.halfW }];
+}
 let buddyKey = '';
 function coopFrame(dt: number, bx: number, by: number): void {
   if (!host) return;
@@ -1428,6 +1438,7 @@ function coopFrame(dt: number, bx: number, by: number): void {
   host.report(SLOT, {
     bx, by, x: st.x, y: c.position.y, z: st.z, h: st.heading, rx: c.rotation.x, rz: c.rotation.z, v: st.v,
     mode: MODE.id, car: MODE.spawn === 'race' ? RACE_CAR.id : undefined, siren: sirenOn, t: Date.now(),
+    fp: V.kind === 'ground' ? { halfL: V.glbLen / 2, halfW: V.halfW } : undefined,
   });
   const o = host.other(SLOT);
   const m = o ? (MODES as Record<string, typeof MODE>)[o.mode] : undefined;
@@ -1910,7 +1921,7 @@ const tick = (): void => {
   setFleetViewer({ x: st.x, z: st.z });
   islands.update(dt, elapsed, player.car.position, V.kind === 'ground'
     ? { x: st.x, z: st.z, heading: st.heading, v: st.v, halfL: V.glbLen / 2, halfW: V.halfW }
-    : null, robbers.map(r => r.chaser()).filter((c): c is NonNullable<typeof c> => !!c));
+    : null, robbers.map(r => r.chaser()).filter((c): c is NonNullable<typeof c> => !!c), otherRoads());
   // nobody drives through anybody (G8): running into one of the island's
   // cars is a bump (G1) — the flash, the oops, and back on a clear lane;
   // standing, in a mission's scene or in the grace after a resume, the car

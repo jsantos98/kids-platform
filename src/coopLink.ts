@@ -13,6 +13,9 @@ export interface CoopPos {
   car?: string;
   /** its siren is on */
   siren?: boolean;
+  /** a road vehicle's footprint (half length, half width): the island's cars and
+   * people keep clear of it; flying or sailing: none */
+  fp?: { halfL: number; halfW: number };
   /** Date.now() of the report */
   t: number;
 }
@@ -23,6 +26,10 @@ export interface CoopHost {
   clock(): number;
   report(slot: 1 | 2, pos: CoopPos): void;
   other(slot: 1 | 2): CoopPos | null;
+  /** which half simulates an island's traffic and people: null when `slot` does
+   * (it keeps the claim fresh each frame it asks), else the other half's
+   * simulation of it, to copy */
+  claim(slot: 1 | 2, key: string, sim: unknown): unknown | null;
   pads(): Gamepad[];
 }
 type Host = CoopHost;
@@ -65,4 +72,18 @@ export function pushApart(
   return d > 0.05
     ? { dx: (dx / d) * k, dz: (dz / d) * k }
     : { dx: Math.cos(me.heading) * sgn * k, dz: -Math.sin(me.heading) * sgn * k };
+}
+
+/** which half simulates each island's traffic and people (G21): the half that
+ * asked first keeps an island for as long as it keeps asking (every frame it
+ * has the island awake); a claim nobody has renewed for 1.5 s is anyone's */
+export class Claims {
+  private map = new Map<string, { slot: 1 | 2; t: number; sim: unknown }>();
+  /** null: `slot` simulates `key` (and keeps the claim fresh); else the other half's simulation to copy */
+  claim(slot: 1 | 2, key: string, sim: unknown, now = Date.now()): unknown | null {
+    const c = this.map.get(key);
+    if (c && c.slot !== slot && now - c.t < 1500) return c.sim;
+    this.map.set(key, { slot, t: now, sim });
+    return null;
+  }
 }

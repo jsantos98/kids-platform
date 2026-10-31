@@ -58,7 +58,7 @@ export class IslandManager {
     return out;
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3, threat: Threat | null, chasers: readonly Chaser[] = []): void {
+  update(dt: number, elapsed: number, player: THREE.Vector3, threat: Threat | null, chasers: readonly Chaser[] = [], others: readonly Threat[] = []): void {
     const want = this.wanted(player.x, player.z);
     const keys = new Set(want.map(([bx, by]) => `${bx},${by}`));
     for (const [bx, by] of want) this.sim(bx, by).setActive(true, elapsed);
@@ -70,7 +70,7 @@ export class IslandManager {
       oldest[1].dispose();
       this.sims.delete(oldest[0]);
     }
-    for (const s of this.sims.values()) s.update(dt, elapsed, player, threat, chasers);
+    for (const s of this.sims.values()) s.update(dt, elapsed, player, threat, chasers, others);
   }
 
   /** the awake islands' cars within r of world (x, z): where each is, its

@@ -6,7 +6,7 @@
 // (an iframe that isn't focused may see no gamepad, so the pads are read here)
 // and the keyboard (P1 WASD, P2 the arrows, forwarded to their own half).
 import { rollStart } from './engine/daylight';
-import type { CoopHost, CoopPos } from './coopLink';
+import { Claims, type CoopHost, type CoopPos } from './coopLink';
 
 export type Slot = 1 | 2;
 
@@ -15,12 +15,14 @@ const seed = q.get('seed') !== null && Number.isFinite(Number(q.get('seed'))) ? 
 const time = q.get('time') ?? rollStart();
 const epoch = Date.now();
 const where: Partial<Record<Slot, CoopPos>> = {};
+const claims = new Claims();
 
 const host: CoopHost = {
   seed, time,
   clock: () => (Date.now() - epoch) / 1000,
   report: (slot, pos) => { where[slot] = pos; },
   other: slot => where[slot === 1 ? 2 : 1] ?? null,
+  claim: (slot, key, sim) => claims.claim(slot, key, sim),
   pads: () => Array.from(navigator.getGamepads?.() ?? []).filter((g): g is Gamepad => !!g && g.connected),
 };
 (window as unknown as { __coop: CoopHost }).__coop = host;

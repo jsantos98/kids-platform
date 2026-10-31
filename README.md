@@ -113,7 +113,9 @@ player who goes back to the garage (🏠), picks another vehicle and starts agai
 comes back onto the island the other is on. Each half draws the other player's
 vehicle where it is, with its siren, and the minimap and a small arrow show the
 way to them; two vehicles that meet part softly. The road traffic and the
-people are each half's own.
+people are shared too: one half runs an island's cars and people and the other
+copies them, so both see the same car on the same street, and the cars and
+people make way for both vehicles.
 
 - **Wheels:** on the wheel page (⚙️ → *Testar / calibrar*) the **Dois jogadores**
   section gives each wheel to a player: press *Escolher volante*, then a pedal on

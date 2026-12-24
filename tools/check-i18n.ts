@@ -77,10 +77,13 @@ for (const f of scripts) {
 {
   const { MOMENTS, lineIds } = await import('../src/games/city/narrator.js');
   const { MODES } = await import('../src/games/city/modes.js');
-  const DESTS = ['hospital', 'prison', 'repair', 'depot', 'pier'];
+  const { RIDES } = await import('../src/games/city/trips.js');
+  const MARKS = ['hospital', 'prison', 'repair', 'depot', 'pier', 'hideout'];
+  // (every ride's end shares its lines: trips.ts placeSay)
+  const DESTS = [...MARKS, ...RIDES], SAID = [...MARKS, 'ride'];
   const details: Partial<Record<string, Array<string | number>>> = {
-    start: Object.keys(MODES), call: ['fire', 'cat', 'patient', 'rescue', 'breakdown', 'trash'], place: [1, 2, 3, 4],
-    toDest: DESTS, delivered: DESTS, first: DESTS,
+    start: Object.keys(MODES), call: ['fire', 'cat', 'patient', 'rescue', 'breakdown', 'trash', 'passenger', 'loot'], place: [1, 2, 3, 4],
+    toDest: DESTS, delivered: SAID, first: SAID,
     spotted: ['left', 'right', 'ahead', 'behind'], raceUp: [1, 2, 3],
   };
   const lines = voiceLines();

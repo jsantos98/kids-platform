@@ -46,6 +46,21 @@ export const GAMES: GameEntry[] = [
     url: mode('car'), model: { glb: 'assets/kenney/hatchback-sports.glb', len: 4.2 },
   }),
   entry({
+    id: 'sports', icon: '🏎️', color: '#d9141e',
+    controls: { drive: 'road', siren: false },
+    url: mode('sports'), model: { glb: 'assets/cars/sports-red.glb', len: 4.4 },
+  }),
+  entry({
+    id: 'taxi', icon: '🚕', color: '#f6c952',
+    controls: { drive: 'road', siren: false },
+    url: mode('taxi'), model: { glb: 'assets/kenney/taxi.glb', len: 4.4 },
+  }),
+  entry({
+    id: 'thief', icon: '🦹', color: '#6b6f7d',
+    controls: { drive: 'road', siren: false },
+    url: mode('thief'), model: { glb: 'assets/kenney/sedan.glb', len: 4.4 },
+  }),
+  entry({
     id: 'truck', icon: '🚒', color: '#e25c5c',
     controls: { drive: 'road', siren: true },
     url: mode('truck'), model: { glb: 'assets/kenney/firetruck.glb', len: 6.6 },

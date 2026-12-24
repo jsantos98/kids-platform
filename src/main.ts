@@ -73,6 +73,9 @@ const SOUND: Record<string, Item['sound']> = {
   pirate: { id: 'ship-creak', secs: 1.8, gain: 0.9, bus: 'engine' },
   train: { id: 'train-horn', secs: 1.4, gain: 0.45, bus: 'sfx' },
   race: { id: 'race-f1', secs: 1.2, gain: 0.7, bus: 'engine' },
+  sports: { id: 'race-speedster', secs: 1.3, gain: 0.7, bus: 'engine' },
+  taxi: { id: 'car-horn', secs: 0.8, gain: 0.45, bus: 'sfx' },
+  thief: { id: 'coins', secs: 1.3, gain: 0.45, bus: 'sfx' },
 };
 const RACE = GAMES.find(g => g.id === 'race')!;
 const modeItems: Item[] = GAMES.map(g => ({

@@ -84,6 +84,15 @@ export const VEHICLES: Record<string, VehicleConfig> = {
     wheelbase: 3.1, steerMax: 0.48, cabF: 2.2, cabY: 2.3, front: 1.8, halfW: 1.05, frontR: 1.0,
   }),
   car: groundCar(() => makeCar({ body: 0x7fb2d9 }), '/assets/kenney/hatchback-sports.glb', 4.2),
+  // the red sports car: the game's own model (tools/make-sports-car.mjs), low
+  // and quicker than the others
+  sports: groundCar(() => makeCar({ body: 0xd9141e }), '/assets/cars/sports-red.glb', 4.4, {
+    accel: 8.5, maxF: 14.5, radius: 1.1, wheelbase: 2.6, cabF: 1.2, cabY: 1.2,
+  }),
+  // the taxi (G24): the Car Kit's, the one in the traffic
+  taxi: groundCar(() => makeCar({ body: 0xf6c952 }), '/assets/kenney/taxi.glb', 4.4),
+  // the thief's (G23): the getaway car the police modes chase
+  thief: groundCar(() => makeCar({ body: 0x3b3b46 }), '/assets/kenney/sedan.glb', 4.4, { accel: 7.5, maxF: 12.5 }),
   // the tow truck (G17): the Car Kit's red flatbed — the one in the traffic —
   // a little bigger than the traffic's (5.4 m) so a car fits on its bed
   tow: groundCar(() => makeCar({ body: 0xd8503a }), '/assets/kenney/delivery-flat.glb', 6.8, {

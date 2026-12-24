@@ -18,6 +18,7 @@ import { cityPlanFor, type District } from '../../worlds/cityPlan.js';
 import { lotBuilding } from '../../worlds/cityChunk.js';
 import { makeBeacon, makeIconSprite } from './guide3d.js';
 import { isLandmarkLot } from './landmarks.js';
+import { coinSack } from './handover.js';
 import { FireSystem, type Fire } from './fx/fire.js';
 import { SmokeSystem, type SmokeEmitter } from './fx/smoke.js';
 import type { CallLook } from './activity/common.js';
@@ -60,12 +61,12 @@ export function wheelieBin(color: number): THREE.Group {
   return g;
 }
 
-export type ObjectiveType = 'fire' | 'cat' | 'patient' | 'rescue' | 'breakdown' | 'trash';
+export type ObjectiveType = 'fire' | 'cat' | 'patient' | 'rescue' | 'breakdown' | 'trash' | 'passenger' | 'loot';
 
 /** the icon the HUD badge shows for a call kind — each call floats the same
  * one over itself, so calls standing close together can be told apart */
 export function callIcon(type: ObjectiveType): string {
-  return type === 'fire' || type === 'rescue' ? '🔥' : type === 'patient' ? '🆘' : type === 'breakdown' ? '🚗' : type === 'trash' ? '🗑️' : '🐱';
+  return type === 'fire' || type === 'rescue' ? '🔥' : type === 'patient' ? '🆘' : type === 'breakdown' ? '🚗' : type === 'trash' ? '🗑️' : type === 'passenger' ? '🙋' : type === 'loot' ? '💰' : '🐱';
 }
 
 export interface Objective {
@@ -422,6 +423,28 @@ export class Missions {
         bag.position.set(across.x * off + toNode.x * 0.3, 0.3, across.z * off + toNode.z * 0.3);
         group.add(bag);
       }
+    } else if (type === 'passenger') {
+      // somebody at the kerb with a suitcase, hailing the taxi (G24)
+      const who = person(seed % 12, 1.7);
+      who.root.position.set(toNode.x * 1.2, 0, toNode.z * 1.2);
+      who.root.rotation.y = Math.atan2(toNode.x, toNode.z);
+      who.play('interact-right', { speed: 1.4 });
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.22), new THREE.MeshLambertMaterial({ color: [0x4f7fd1, 0xe25c5c, 0x47b8ab][seed % 3] }));
+      bag.position.set(toNode.z * 0.8 + toNode.x * 1.2, 0.24, -toNode.x * 0.8 + toNode.z * 1.2);
+      bag.rotation.y = who.root.rotation.y;
+      bag.castShadow = true;
+      group.add(who.root, bag);
+      rigs.push(who);
+    } else if (type === 'loot') {
+      // sacks of coins on the corner (G23)
+      const across = new THREE.Vector3(toNode.z, 0, -toNode.x);
+      [[0, 0, 1.5], [1.0, -0.3, 1.2], [-1.0, -0.2, 1.3]].forEach(([a, f, s]) => {
+        const sack = coinSack();
+        sack.scale.setScalar(s);
+        sack.position.set(across.x * a + toNode.x * f, 0, across.z * a + toNode.z * f);
+        sack.rotation.y = Math.atan2(toNode.x, toNode.z) + a * 0.4;
+        group.add(sack);
+      });
     } else if (type === 'patient') {
       // hurt, sitting on the pavement; a friend waving the ambulance down
       const who = person(seed % 12, 1.65);
@@ -459,7 +482,7 @@ export class Missions {
     const marker = makeIconSprite(callIcon(type));
     marker.position.set(pos.x, 5.4, pos.z);
     this.scene.add(marker);
-    const beacon = makeBeacon(type === 'fire' || type === 'rescue' ? 0xff8a3c : type === 'patient' ? 0x7fb2d9 : type === 'breakdown' ? 0xffb030 : type === 'trash' ? 0x6fb86a : 0xff8ad1);
+    const beacon = makeBeacon(type === 'fire' || type === 'rescue' ? 0xff8a3c : type === 'patient' ? 0x7fb2d9 : type === 'breakdown' ? 0xffb030 : type === 'trash' ? 0x6fb86a : type === 'passenger' ? 0xf6c952 : type === 'loot' ? 0xffd23c : 0xff8ad1);
     beacon.position.set(pos.x, 0, pos.z);
     this.scene.add(beacon);
     this.objectives.push({ type, variant, seed, group, fires, smoke, rigs, look, lamps, pos, progress: 0, need, gx: gx + this.ox, gz: gz + this.oz, marker, beacon, index: this.index, d: 1e9 });

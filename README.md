@@ -56,6 +56,9 @@ and carries on from a spot just behind.
 | 🚆 Train | Drive the train and stop at the platform. In the station scene, turn the wheel to open the doors and the passengers get off and on; when everyone is aboard, turn it back to close them and drive on. Roll past the platform and the people waiting are cross |
 | 🏎️ Kart race | Pick a race car (an F1, a kart, a monster truck…), then three laps against seven rival cars on a race island, starting last on the grid |
 | 🚗 Car | Just drive: no missions, no arrow, wherever you like round the islands |
+| 🏎️ Red sports car | The same free drive in a low, fast red sports car (it races too: pick it in the race's line-up) |
+| 🚕 Taxi | Stop for people waving on the corners and take each one where they want to go: home, a shop, the park, the station |
+| 🦹 Getaway car | Be the thief: grab a sack of coins and shake off the police on the way to the hideout — keep moving and they never catch you |
 
 | | |
 |---|---|
@@ -65,6 +68,7 @@ and carries on from a spot just behind.
 | ![Sunset from the plane](docs/screenshots/sunset.jpg) | ![The pirate ship and a treasure island](docs/screenshots/pirate.jpg) |
 | ![The race at night](docs/screenshots/race-night.jpg) | ![Smoke from two fires over the town at dusk](docs/screenshots/smoke-dusk.jpg) |
 | ![The tow truck with a car on its bed](docs/screenshots/tow-truck.jpg) | ![The rescue helicopter on a hospital's roof helipad](docs/screenshots/heli-helipad.jpg) |
+| ![The red sports car in town](docs/screenshots/red-car.jpg) | ![A taxi passenger walking to their door](docs/screenshots/taxi.jpg) |
 | ![The plane coming down onto an airport's runway](docs/screenshots/plane-landing.jpg) | ![Rolling out on the runway past the control tower](docs/screenshots/plane-runway.jpg) |
 | ![An airport on its own island, with its causeway](docs/screenshots/airport.jpg) | ![The race grid: eight cars, the child last](docs/screenshots/race-grid.jpg) |
 | ![The free-drive car in the city](docs/screenshots/car.jpg) | ![The garage's auto speed setting](docs/screenshots/auto-speed.jpg) |
@@ -203,7 +207,7 @@ The game page is `play/city.html`.
 
 | Option | Effect |
 |---|---|
-| `?mode=truck\|police\|ambulance\|tow\|garbage\|heliMedical\|heliPolice\|plane\|boat\|policeBoat\|pirate\|train\|race\|car` | pick the play mode directly |
+| `?mode=truck\|police\|ambulance\|tow\|garbage\|heliMedical\|heliPolice\|plane\|boat\|policeBoat\|pirate\|train\|race\|car\|sports\|taxi\|thief` | pick the play mode directly |
 | `?auto=1\|0` | auto speed on or off for this visit (the game works the gas; the kid only steers) |
 | `?depth=standard` | the usual depth buffer instead of the reversed float one (to compare z-fighting) |
 | `?seed=N` | replay a world exactly (every new game rolls a fresh seed and writes it into the URL) |

@@ -32,8 +32,10 @@ import { ChunkManager } from './chunks.js';
 import { createSea, boatLoop, waveAt, setFleetThreat, setFleetViewer } from './sea.js';
 import { CityScenery } from './scenery.js';
 import { LandmarkLayer } from './landmarkLayer.js';
-import { landmarksFor, nearestLandmark, LANDMARK_ICON, type LandmarkKind } from './landmarks.js';
-import { Handover } from './handover.js';
+import { landmarksFor, nearestLandmark, type Landmark, type LandmarkKind } from './landmarks.js';
+import { Handover, Errand, coinSack } from './handover.js';
+import { tripFor, rideKind, placeIcon, placeSay, TRIP_ICON, type PlaceKind, type TripKind } from './trips.js';
+import { Pursuit, CAUGHT_T } from './pursuit.js';
 import { PatrolHeli } from './patrol.js';
 import { IslandManager } from './island/manager.js';
 import type { Threat } from './island/walkers.js';
@@ -493,6 +495,13 @@ function musicNow(night: number, inScene: boolean, dt: number): MusicId {
     if (s && !cargo && Math.hypot(s.x - player.state.x, s.z - player.state.z) < 160) chaseHold = CHASE_HOLD;
     if (chaseHold > 0) return 'chase';
   }
+  // (the thief: the chase tune while the police are after the coins on board, G23)
+  if (pursuit) {
+    chaseHold = cargo ? Math.max(0, chaseHold - dt) : 0;
+    const p = pursuit.nearest(player.state.x, player.state.z);
+    if (cargo && p?.hunt && Math.hypot(p.x - player.state.x, p.z - player.state.z) < 160) chaseHold = CHASE_HOLD;
+    if (chaseHold > 0) return 'chase';
+  }
   if (MODE.chase) {
     watchRobbers(dt);
     if (chaseHold > 0) return 'chase';
@@ -815,7 +824,7 @@ const particles = new Particles(scene);
 // ---- HUD ----
 const missionEl = document.getElementById('mission')!;
 // (the free drive has nothing to score)
-if (MODE.id === 'car') missionEl.style.display = 'none';
+if (MODE.free) missionEl.style.display = 'none';
 // the game clock (G10): an hour hand going round a 12-hour face, a sun on
 // the face by day and the moon (in tonight's phase) by night; the face
 // darkens with the sky
@@ -861,6 +870,7 @@ const minimap = new Minimap(document.getElementById('minimap') as HTMLCanvasElem
     const st = V.kind === 'rail' ? nextStation() : null;
     return [
       ...robbers.filter(r => r.active).map(r => ({ x: r.x, z: r.z, icon: GOAL_ICON.robber })),
+      ...(pursuit?.cars ?? []).filter(r => r.active && r.hunt).map(r => ({ x: r.x, z: r.z, icon: GOAL_ICON.police })),
       // (two players, G21: the other player's vehicle, on the rim pointing the way when it is off the map)
       ...(() => {
         const o = host?.other(SLOT);
@@ -870,7 +880,7 @@ const minimap = new Minimap(document.getElementById('minimap') as HTMLCanvasElem
       ...(st ? [{ x: st.x, z: st.z, icon: GOAL_ICON.station }] : []),
       ...(pirates?.ships ?? []).filter(s => s.active).map(s => ({ x: s.x, z: s.z, icon: GOAL_ICON[s.kind] })),
       ...(treasure ? [{ x: curCity.ox + treasure.islet.x, z: curCity.oz + treasure.islet.z, icon: GOAL_ICON.treasure }] : []),
-      ...(cargo && dest ? [{ x: dest.door.x + dest.ox, z: dest.door.z + dest.oz, icon: LANDMARK_ICON[dest.kind] }] : []),
+      ...(cargo && dest ? [{ x: dest.door.x + dest.ox, z: dest.door.z + dest.oz, icon: placeIcon(dest.kind) }] : []),
       // (flying the plane: the way in to the nearest airport's runway, R41 —
       // on the rim, pointing the way, when it's off the map)
       ...(landing && (landing.phase === 'fly' || landing.phase === 'descend') ? nearestRunway() : []),
@@ -894,6 +904,8 @@ let curCity: CityRef = cityAt(spawn.x, spawn.z);
 const robbers: Robber[] = MODE.chase ? Array.from({ length: ROBBERS }, () => new Robber(scene)) : [];
 const robberWait = robbers.map(() => 0);
 let robberCount = 0;
+/** the thief mode (G23): the police cars after the kid */
+const pursuit = MODE.thief ? new Pursuit(scene, { carsNear: (x, z, r) => islands.carsNear(x, z, r), walkersNear: (x, z, r) => islands.walkersNear(x, z, r) }) : null;
 /** the pirate mode (G15): the ships to catch on this island, the treasure
  * maps won and the islet whose treasure the next one marks */
 const pirates = MODE.pirate ? new Pirates(scene) : MODE.quarry ? new Pirates(scene, ['speeder', 'speeder', 'rival']) : null;
@@ -968,6 +980,7 @@ function applyCity(c: CityRef): void {
   boarding.setCity(c.bx, c.by, c.ox, c.oz);
   for (const r of robbers) r.hide();
   robbers.forEach((_, k) => newRobber(k, c));
+  pursuit?.start(c, player.state.x, player.state.z);
   // (the pirate mode: this island's ships put out; a treasure marked on the
   // island left behind moves to one here)
   if (pirates) {
@@ -1053,19 +1066,23 @@ updateMissionPanel();
 // patient to a hospital, the thief to the prison, the broken-down car to a
 // repair shop, a full load of trash to the depot, the pirates to the police
 // pier. While there's cargo the other calls wait. ----
-type CargoKind = 'patient' | 'thief' | 'car' | 'crew' | 'trash';
-const CARGO_TO: Record<CargoKind, LandmarkKind> = { patient: 'hospital', thief: 'prison', car: 'repair', crew: 'pier', trash: 'depot' };
-const CARGO_ICON: Record<CargoKind, string> = { patient: '🤕', thief: '🦹', car: '🚗', crew: '🏴‍☠️', trash: '🗑️' };
-let cargo: { kind: CargoKind; model?: string } | null = null;
+type CargoKind = 'patient' | 'thief' | 'car' | 'crew' | 'trash' | 'passenger' | 'loot';
+/** (a passenger's and the thief's trips end where trips.ts says: G23, G24) */
+const CARGO_TO: Record<Exclude<CargoKind, 'passenger' | 'loot'>, LandmarkKind> = { patient: 'hospital', thief: 'prison', car: 'repair', crew: 'pier', trash: 'depot' };
+const CARGO_ICON: Record<CargoKind, string> = { patient: '🤕', thief: '🦹', car: '🚗', crew: '🏴‍☠️', trash: '🗑️', passenger: '🙋', loot: '💰' };
+let cargo: { kind: CargoKind; model?: string; who: number } | null = null;
 /** the garbage truck's load: full after TRASH_FULL stops */
 const TRASH_FULL = 3;
 let trashLoad = 0;
 /** where the cargo goes: the nearest place of its kind (checked every second) */
-let dest: ReturnType<typeof nearestLandmark> = null;
+type Dest = Omit<Landmark, 'kind'> & { kind: PlaceKind; enter?: { x: number; z: number }; bx: number; by: number; ox: number; oz: number };
+let dest: Dest | null = null;
 let destCheck = 0;
 const handover = new Handover(scene);
+/** somebody getting in or out on foot: the taxi's passengers, the thief and the coins */
+const errand = new Errand(scene);
 /** the place's icon floating over it, and its light pillar */
-const destIcons = new Map<LandmarkKind, THREE.Sprite>();
+const destIcons = new Map<PlaceKind, THREE.Sprite>();
 const destBeacon = makeBeacon(0x6fe08a);
 destBeacon.visible = false;
 scene.add(destBeacon);
@@ -1078,21 +1095,46 @@ function showCargo(icon: string | null, fill = 1): void {
   cargoIconEl.textContent = icon ?? '';
   cargoFillEl.style.width = `${Math.round(Math.min(1, fill) * 100)}%`;
 }
-/** take a pickup on board: the guide now points at its place */
-function load(kind: CargoKind, model?: string): void {
-  cargo = { kind, model };
+/** where the cargo goes: the nearest place of its kind; a passenger's own
+ * wish or the hideout, picked once and kept — on another island, one there */
+function findDest(): void {
+  if (!cargo) return;
+  const st = player.state, c = curCity;
+  if (cargo.kind !== 'passenger' && cargo.kind !== 'loot') { dest = nearestLandmark(CARGO_TO[cargo.kind], st.x, st.z, c.bx, c.by); return; }
+  if (dest && dest.bx === c.bx && dest.by === c.by) return;
+  const seed = cargo.who + runStars * 31;
+  const kind: TripKind = cargo.kind === 'loot' ? 'hideout' : dest && dest.kind in TRIP_ICON ? dest.kind as TripKind : rideKind(c.bx, c.by, st.x - c.ox, st.z - c.oz, seed);
+  const t = tripFor(kind, c.bx, c.by, st.x - c.ox, st.z - c.oz, seed);
+  dest = t ? { ...t, bx: c.bx, by: c.by, ox: c.ox, oz: c.oz } : null;
+}
+/** the sack on the getaway car's roof */
+let roofSack: THREE.Group | null = null;
+/** take a pickup on board: the guide now points at its place (`who`: the
+ * character it is, or the call's seed) */
+function load(kind: CargoKind, model?: string, who = 0): void {
+  cargo = { kind, model, who };
   dest = null;
   destCheck = 0;
+  findDest();
   showCargo(CARGO_ICON[kind]);
   toast = '';
   if (kind === 'car' && MODE.id === 'tow') carryCar(model);
-  narrator.say('toDest', CARGO_TO[kind]);
+  if (kind === 'loot') {
+    roofSack = coinSack();
+    roofSack.userData.extra = true;
+    roofSack.scale.setScalar(1.15);
+    roofSack.position.set(0, ((player.car.userData.top as number | undefined) ?? 1.7) - 0.06, -0.2);
+    player.car.add(roofSack);
+    pursuit?.begin(player.state.x, player.state.z);
+  }
+  const to = dest as Dest | null; // (findDest set it)
+  if (to) narrator.say('toDest', to.kind);
 }
 /** the world point where the kid hands the cargo over (and, for the
  * helicopter, the deck height) */
 function destPoint(): { x: number; z: number; y: number; pad: boolean } | null {
   if (!dest) return null;
-  const pad = V.kind === 'heli' && dest.kind === 'hospital' ? landmarkLayer.padOf(dest.bx, dest.by, dest) : null;
+  const pad = V.kind === 'heli' && dest.kind === 'hospital' ? landmarkLayer.padOf(dest.bx, dest.by, dest as Dest & Landmark) : null;
   if (pad) return { x: pad.x, z: pad.z, y: pad.y, pad: true };
   return { x: dest.door.x + dest.ox, z: dest.door.z + dest.oz, y: 0, pad: false };
 }
@@ -1125,7 +1167,65 @@ function carryCar(model: string | undefined): void {
   carried = g;
 }
 /** handing over: the kid stopped at the place */
-let handing: { kind: LandmarkKind; y: number; pad: boolean } | null = null;
+let handing: { kind: PlaceKind; y: number; pad: boolean } | null = null;
+/** a pickup getting in without a scene (G23, G24): the passenger walks to the
+ * taxi, the thief fetches the coins — or an officer takes them back (`o` null) */
+let picking: { o: Objective | null } | null = null;
+/** the kerb side of the vehicle, where people get in and out */
+const kerbSide = (): { x: number; z: number } => {
+  const st = player.state;
+  return { x: st.x - Math.cos(st.heading) * (V.halfW + 0.9), z: st.z + Math.sin(st.heading) * (V.halfW + 0.9) };
+};
+/** the side of the vehicle that faces (x, z) */
+const sideToward = (x: number, z: number): { x: number; z: number } => {
+  const st = player.state, rx = -Math.cos(st.heading), rz = Math.sin(st.heading);
+  const s = (x - st.x) * rx + (z - st.z) * rz >= 0 ? 1 : -1;
+  return { x: st.x + rx * s * (V.halfW + 0.9), z: st.z + rz * s * (V.halfW + 0.9) };
+};
+function startPickup(o: Objective): void {
+  mode = 'activity';
+  player.state.v = 0;
+  picking = { o };
+  const at = { x: o.pos.x, z: o.pos.z }, car = sideToward(at.x, at.z);
+  if (o.type === 'loot') errand.start(o.seed % 12, 'beanie', [{ from: car, to: at }, { from: at, to: car, sack: true }]);
+  else errand.start(o.seed % 12, null, [{ from: at, to: car }]);
+  // (the passenger who waved is the one who walks)
+  o.group.visible = o.type === 'loot';
+}
+function finishPickup(): void {
+  const o = picking?.o ?? null;
+  picking = null;
+  mode = 'drive';
+  if (!o) return;
+  missions.remove(o);
+  missions.cooldown = 3;
+  if (o.type === 'loot') { audio.sceneShot('coins'); load('loot', undefined, o.seed); }
+  else { audio.doorChime(); load('passenger', undefined, o.seed); }
+}
+/** the coins are off the roof */
+function dropSack(): void {
+  roofSack?.removeFromParent();
+  roofSack = null;
+  pursuit?.end();
+}
+/** the police stood beside the thief long enough (G23): an officer takes the
+ * coins back — no more than that, and there are others to grab */
+function coinsBack(): void {
+  const p = pursuit!.nearest(player.state.x, player.state.z)!;
+  const car = sideToward(p.x, p.z), cop = { x: p.x, z: p.z };
+  dropSack();
+  cargo = null;
+  dest = null;
+  showCargo(null);
+  mode = 'activity';
+  player.state.v = 0;
+  picking = { o: null };
+  errand.start(4, 'police', [{ from: cop, to: car }, { from: car, to: cop, sack: true }]);
+  audio.boing();
+  narrator.say('lootBack');
+  toast = tr('thief.caught');
+  missions.cooldown = 3;
+}
 let handDoor: { x: number; z: number } | null = null;
 let handT = 0;
 function startHandover(): void {
@@ -1140,11 +1240,22 @@ function startHandover(): void {
   const door = lot
     ? { x: dest.ox + lot.x + nx * (lot.d / 2 - 1.2), z: dest.oz + lot.z + nz * (lot.d / 2 - 1.2) }
     : { x: dest.ox + dest.x + Math.sin(dest.door.heading) * 14, z: dest.oz + dest.z + Math.cos(dest.door.heading) * 14 };
-  const side = { x: st.x - Math.cos(st.heading) * (V.halfW + 0.9), z: st.z + Math.sin(st.heading) * (V.halfW + 0.9) };
+  // (a passenger walks to their door, the thief carries the coins in)
+  if (dest.enter && cargo) {
+    const to = { x: dest.ox + dest.enter.x, z: dest.oz + dest.enter.z };
+    const loot = cargo.kind === 'loot';
+    errand.start(cargo.who % 12, loot ? 'beanie' : null, [{ from: sideToward(to.x, to.z), to, sack: loot }]);
+    if (loot) dropSack();
+    else audio.doorChime();
+    handing = { kind, y: 0, pad: false };
+    return;
+  }
+  const side = kerbSide();
   const seed = citySeed(dest.bx, dest.by) + runStars;
-  if (p.pad) handover.start(kind, { x: p.x, z: p.z }, { x: p.x - nx * 4, z: p.z - nz * 4 }, p.y, seed);
-  else if (V.kind === 'boat') handover.start(kind, { x: dest.ox + dest.x, z: dest.oz + dest.z }, door, 0.55, seed);
-  else handover.start(kind, side, door, 0, seed);
+  const mark = kind as LandmarkKind;
+  if (p.pad) handover.start(mark, { x: p.x, z: p.z }, { x: p.x - nx * 4, z: p.z - nz * 4 }, p.y, seed);
+  else if (V.kind === 'boat') handover.start(mark, { x: dest.ox + dest.x, z: dest.oz + dest.z }, door, 0.55, seed);
+  else handover.start(mark, side, door, 0, seed);
   handing = { kind, y: p.y, pad: p.pad };
   // (the depot: the whole load tumbles out behind the truck)
   if (kind === 'depot') {
@@ -1168,8 +1279,9 @@ function finishHandover(): void {
   showCargo(null);
   mode = 'drive';
   sound.event('missionDone');
-  narrator.say('delivered', kind);
-  earnStar(tr(`deliver.done.${kind}` as Key), player.car.position.clone());
+  if (kind in TRIP_ICON) audio.sceneShot('coins');
+  narrator.say('delivered', placeSay(kind));
+  earnStar(tr(`deliver.done.${placeSay(kind)}` as Key), player.car.position.clone());
 }
 const clock = new THREE.Clock();
 let statTime = 0, elapsed = CLOCK0;
@@ -1241,6 +1353,8 @@ function sceneCue(c: SceneCue): void {
 
 /** fade into a call's scene; when it's done the call is answered */
 function openCall(o: Objective): void {
+  // (a taxi fare, the coins: no scene — they are picked up right here, G23, G24)
+  if (o.type === 'passenger' || o.type === 'loot') { startPickup(o); return; }
   narrator.say('arrive');
   activeCall = o;
   mode = 'activity';
@@ -1477,7 +1591,7 @@ function coopFrame(dt: number, bx: number, by: number): void {
     x: o.x, z: o.z, speed: Math.min(1, Math.abs(o.v) / buddy.V.maxF), siren: !!o.siren,
     kind: bk === 'heli' ? 'heli' : bk === 'plane' ? 'plane' : bk === 'boat' ? 'boat' : bk === 'rail' ? 'train'
       : m.id === 'truck' || m.id === 'tow' || m.id === 'garbage' ? 'truck' : m.id === 'race' ? 'kart' : 'car',
-    rec: m.id === 'race' && o.car ? engineOf(raceCar(o.car)) : undefined,
+    rec: m.id === 'race' && o.car ? engineOf(raceCar(o.car)) : m.id === 'sports' ? 'race-speedster' : undefined,
     sirenStyle: bk === 'heli' ? 'heli' : m.id === 'truck' ? 'fire' : m.id === 'police' || m.id === 'policeBoat' ? 'police' : 'ambulance',
   };
   // its siren, flashing on the same beat as ours (the game clock is shared)
@@ -1823,6 +1937,17 @@ const tick = (): void => {
     }
   });
 
+  // the thief (G23): the police hunt while the coins are on board; a kid who
+  // stands still beside one is caught, and the coins go back
+  if (pursuit) {
+    const free = mode === 'drive' && player.crashT <= 0 && !director.busy;
+    if (pursuit.update(dt, elapsed, { x: st.x, z: st.z, heading: st.heading, v: st.v, halfL: V.glbLen / 2 }, free, railway) && cargo) coinsBack();
+    else if (free && cargo) {
+      const p = pursuit.nearest(st.x, st.z);
+      if (p?.hunt && Math.hypot(p.x - st.x, p.z - st.z) < 30) narrator.say('policeNear');
+    }
+  }
+
   // road vehicles ride the causeway decks up over the raised span
   let deckPitch = 0;
   if (V.kind === 'ground') {
@@ -1932,7 +2057,7 @@ const tick = (): void => {
   setFleetViewer({ x: st.x, z: st.z });
   islands.update(dt, elapsed, player.car.position, V.kind === 'ground'
     ? { x: st.x, z: st.z, heading: st.heading, v: st.v, halfL: V.glbLen / 2, halfW: V.halfW }
-    : null, robbers.map(r => r.chaser()).filter((c): c is NonNullable<typeof c> => !!c), otherRoads());
+    : null, [...robbers.map(r => r.chaser()).filter((c): c is NonNullable<typeof c> => !!c), ...(pursuit?.chasers() ?? [])], otherRoads());
   // nobody drives through anybody (G8): running into one of the island's
   // cars is a bump (G1) — the flash, the oops, and back on a clear lane;
   // standing, in a mission's scene or in the grace after a resume, the car
@@ -1955,6 +2080,14 @@ const tick = (): void => {
       player.car.position.x = st.x; player.car.position.z = st.z;
       if (hit.dashed) { st.v *= 0.5; audio.thud(); sound.event('bumpCar'); narrator.say('dashed'); }
       else st.v *= 1 - Math.min(0.5, dt * 3);
+    }
+    // (so are the police cars, G23: bumped into, one stands still a moment)
+    for (const p of pursuit?.cars ?? []) {
+      const hit = p.bump(st.x, st.z, V.radius + 0.3);
+      if (!hit) continue;
+      st.x += hit.dx; st.z += hit.dz;
+      player.car.position.x = st.x; player.car.position.z = st.z;
+      if (hit.dashed) { st.v *= 0.7; audio.thud(); sound.event('bumpCar'); } else st.v *= 1 - Math.min(0.5, dt * 2);
     }
   }
   railway.update(dt, elapsed, st.x, st.z);
@@ -2038,13 +2171,13 @@ const tick = (): void => {
   // (a pickup on board: its place, the nearest of its kind, is the goal)
   if (cargo && !handing) {
     destCheck -= dt;
-    if (destCheck <= 0 || !dest) { destCheck = 1; dest = nearestLandmark(CARGO_TO[cargo.kind], st.x, st.z, curCity.bx, curCity.by); }
+    if (destCheck <= 0 || !dest) { destCheck = 1; findDest(); }
   }
   const dp = cargo ? destPoint() : null;
   for (const [k, spr] of destIcons) spr.visible = !!dp && dest?.kind === k && !handing && mode === 'drive';
   if (dp && dest) {
     let spr = destIcons.get(dest.kind);
-    if (!spr) { spr = makeIconSprite(LANDMARK_ICON[dest.kind], 4.2); scene.add(spr); destIcons.set(dest.kind, spr); }
+    if (!spr) { spr = makeIconSprite(placeIcon(dest.kind), 4.2); scene.add(spr); destIcons.set(dest.kind, spr); }
     spr.visible = !handing && mode === 'drive';
     spr.position.set(dp.x, (dp.pad ? dp.y + 7 : 13) + Math.sin(elapsed * 2) * 0.5, dp.z);
     destBeacon.position.set(dp.x, dp.pad ? dp.y : 0, dp.z);
@@ -2124,11 +2257,20 @@ const tick = (): void => {
       carried.position.set(carriedFrom.x + (handDoor.x - carriedFrom.x) * f, carriedFrom.y * (1 - Math.min(1, f * 3)), carriedFrom.z + (handDoor.z - carriedFrom.z) * f);
       carried.visible = f < 0.97;
     }
-    if (handover.update(dt)) finishHandover();
+    if (errand.active ? errand.update(dt) : handover.update(dt)) finishHandover();
+  } else if (picking) {
+    // ---- somebody getting in, the coins being fetched (or taken back) ----
+    guideEl.style.opacity = '0';
+    promptEl.style.display = 'block';
+    const o = picking.o;
+    promptText.textContent = tr(!o ? 'thief.caught' : o.type === 'loot' ? 'deliver.grabbing' : 'deliver.boarding');
+    promptFill.style.width = '100%';
+    if (o?.type === 'loot' && errand.leg > 0) o.group.visible = false;
+    if (errand.update(dt)) finishPickup();
   } else if (cargo && dp && dest) {
     // ---- a pickup on board: to its place, and stop there ----
     const dd = Math.hypot(dp.x - st.x, dp.z - st.z);
-    showGuide(LANDMARK_ICON[dest.kind], dd, Math.max(0, Math.min(5, Math.round(5 * (1 - dd / 400)))));
+    showGuide(placeIcon(dest.kind), dd, Math.max(0, Math.min(5, Math.round(5 * (1 - dd / 400)))));
     promptFill.style.width = '0%';
     const heliMode = V.kind === 'heli', boat = V.kind === 'boat';
     const reach = heliMode ? (dp.pad ? 7 : 9) : boat ? 25 : 12;
@@ -2136,10 +2278,16 @@ const tick = (): void => {
     const stopped = heliMode ? Math.abs(st.v) < 4 : boat ? Math.abs(st.v) < 2 : Math.abs(st.v) < 1 && player.crashT <= 0;
     // (stopping by a call that waits: the cargo comes first)
     if (near && nd < (heliMode ? 9 : 15) && stopped && dd > reach) {
-      promptText.textContent = tr(`deliver.first.${dest.kind}` as Key);
-      narrator.say('first', dest.kind);
+      promptText.textContent = tr(`deliver.first.${placeSay(dest.kind)}` as Key);
+      narrator.say('first', placeSay(dest.kind));
     } else {
       promptText.textContent = dd < reach ? tr(heliMode ? (dp.pad ? 'deliver.land' : 'call.hover') : 'call.stop') : tr(`deliver.to.${dest.kind}` as Key);
+    }
+    // (the police close behind the thief: the bar fills while they stand beside each other, G23)
+    const cop = pursuit?.nearest(st.x, st.z);
+    if (pursuit && cop?.hunt && dd >= reach && Math.hypot(cop.x - st.x, cop.z - st.z) < 25) {
+      promptText.textContent = tr('thief.police');
+      promptFill.style.width = `${Math.min(100, (100 * pursuit.held) / CAUGHT_T)}%`;
     }
     if (dd < reach && stopped && mode === 'drive') startHandover();
   } else if (robber) {
@@ -2270,7 +2418,7 @@ const tick = (): void => {
     promptText.textContent = nd < reach ? tr(heliMode ? 'call.hover' : 'call.stop')
       : tr(`call.${heliMode ? 'fly' : 'drive'}.${near.type}` as Key);
     if (nd < reach && stopped) openCall(near);
-  } else if (MODE.id === 'car') {
+  } else if (MODE.free) {
     // the free drive: no calls, no arrow, just the islands
     guideEl.style.opacity = '0';
     promptEl.style.display = 'none';
@@ -2323,8 +2471,12 @@ const tick = (): void => {
     crossing: view.scene ? null : transit.nearestWarning(st.x, st.z, railway),
     // (the race: the kid's car sounds like itself, and so does each rival)
     // (the pirate ship creaks: timber, ropes and the waves on its hull, G15)
-    engineRec: MODE.id === 'race' ? engineOf(RACE_CAR) : MODE.pirate ? 'ship-creak' : undefined,
-    other: buddySound ?? undefined,
+    engineRec: MODE.id === 'race' ? engineOf(RACE_CAR) : MODE.id === 'sports' ? 'race-speedster' : MODE.pirate ? 'ship-creak' : undefined,
+    // (the police after the thief: the nearest one's siren and engine, G23)
+    other: buddySound ?? (() => {
+      const p = pursuit?.nearest(st.x, st.z);
+      return p?.hunt ? { x: p.x, z: p.z, kind: 'car' as const, speed: 0.7, siren: true, sirenStyle: 'police' as const } : undefined;
+    })(),
     // (only the three rivals nearest the kid are heard: seven engines at once
     // on the grid were a roar — the rest are sent far off, silent)
     rivals: race ? race.ai.map((k, i, all) => {
@@ -2341,8 +2493,8 @@ const tick = (): void => {
   if (!(COOP && SLOT === 2)) audio.setMusic(musicNow(day.night, !!view.scene, dt));
   // (the tracks likely next, fetched ahead: a mission's scene, the chase, the night)
   if (elapsed - CLOCK0 > 4) {
-    if (MODE.calls.length || MODE.pirate || MODE.quarry) audio.preloadMusic('scene');
-    if (MODE.chase || MODE.quarry) audio.preloadMusic('chase');
+    if ((MODE.calls.length && !MODE.thief && MODE.id !== 'taxi') || MODE.pirate || MODE.quarry) audio.preloadMusic('scene');
+    if (MODE.chase || MODE.quarry || MODE.thief) audio.preloadMusic('chase');
     if (MODE.id !== 'race' && !MODE.pirate) audio.preloadMusic(musicNight ? 'day' : 'night');
   }
   {
@@ -2431,6 +2583,7 @@ if (q.get('debugsea') === '1') {
   (window as unknown as { __dbg: Record<string, unknown> }).__dbg.director = director;
   // (the deliveries, G16: put a pickup on board / see where it goes)
   (window as unknown as { __dbg: Record<string, unknown> }).__dbg.load = load;
+  (window as unknown as { __dbg: Record<string, unknown> }).__dbg.pursuit = pursuit;
   (window as unknown as { __dbg: Record<string, unknown> }).__dbg.cargo = () => ({ cargo, dest, handing, point: destPoint() });
 }
 if (q.get('still') === '1') {

@@ -15,6 +15,11 @@
 // Hunted it breaks the traffic rules — runs the reds, overtakes on the wrong
 // side of the road — but never the trains' or the people's: it stops for a
 // level crossing that warns and for anybody on the road.
+//
+// The same car, driven the other way round, is the police after a kid playing
+// the thief (role 'police', G23, pursuit.ts): cruising until it `hunt`s, then
+// taking at every junction the street that leads to the kid, a little slower
+// than the kid's car near them, and stopping short of them — never into them.
 import * as THREE from 'three';
 import { nightLights } from './nightLights.js';
 import { rng, type Rng } from '../../engine/rng.js';
@@ -28,6 +33,7 @@ import type { TrafficCar } from './island/manager.js';
 import { overlapDepth } from './island/obb.js';
 import { CROSSING_BOOM } from './transit.js';
 import type { Railway } from './railway.js';
+import { sirenLampsOf, type SirenLamps } from './player.js';
 
 export const CATCH_R = 9;
 export const CATCH_T = 4;
@@ -35,6 +41,13 @@ export const CATCH_T = 4;
 export const ROBBERS = 3;
 const FLEE_R = 90;
 const V_FLEE = 9.5, V_CRUISE = 5.5; // m/s (the police car tops out at 12.5)
+/** the police after the thief (G23): far off they hurry up, near the kid (12.5
+ * flat out, 7.5 on auto speed) they only just keep up */
+const V_HUNT_FAR = 13, V_HUNT = 9.5, V_HUNT_NEAR = 8.5;
+/** a police car the kid bumps into stands still this long, and can't be stunned again for as long after (s) */
+export const STUN_T = 3;
+/** the kid's own car among the traffic a police car drives in (G23): its id */
+export const KID_ID = -1;
 const LANE = 3.5;
 /** the dash after a bump: its speed, how long it lasts, and the rest after it */
 export const DASH_V = 15, DASH_T = 2.2, DASH_REST = 2.5;
@@ -79,18 +92,25 @@ export class Robber {
   private by = 0;
   private marker: THREE.Sprite;
 
-  constructor(private scene: THREE.Scene) {
+  /** the police (G23): after the kid now; seconds it stands still after a bump */
+  hunt = false;
+  stunT = -STUN_T;
+  private lamps: SirenLamps | null = null;
+
+  constructor(private scene: THREE.Scene, readonly role: 'getaway' | 'police' = 'getaway') {
     const stub = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.2, 4.2), new THREE.MeshLambertMaterial({ color: 0x3b3b46 }));
     stub.position.y = 0.8;
     this.group.add(stub);
-    spawnVehicle('/assets/kenney/sedan.glb', { len: 4.4 }).then(g => {
+    const police = role === 'police';
+    spawnVehicle(police ? '/assets/kenney/police.glb' : '/assets/kenney/sedan.glb', { len: 4.4 }).then(g => {
       this.group.remove(stub);
       g.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
       this.group.add(g);
+      if (police) this.lamps = sirenLampsOf(g);
     }).catch(() => {});
     // the robber's icon (the HUD badge's) bobbing over the getaway car
     // (a blank one off the page: the node checks drive getaway cars too)
-    this.marker = typeof document !== 'undefined' ? makeIconSprite(GOAL_ICON.robber, 2.6) : new THREE.Sprite();
+    this.marker = typeof document !== 'undefined' ? makeIconSprite(police ? GOAL_ICON.police : GOAL_ICON.robber, 2.6) : new THREE.Sprite();
     this.group.add(this.marker);
     this.group.visible = false;
     scene.add(this.group);
@@ -112,7 +132,7 @@ export class Robber {
       if (g.nodes[e.a].mouth || g.nodes[e.b].mouth || e.len < 30) return false;
       const m = g.sample(e, e.len / 2);
       const d = Math.hypot(m.x + ox - px, m.z + oz - pz);
-      return d > 120 && d < 260 && avoid.every(q => Math.hypot(m.x + ox - q.x, m.z + oz - q.z) > 80);
+      return (this.role === 'police' ? d > 130 && d < 220 : d > 120 && d < 260) && avoid.every(q => Math.hypot(m.x + ox - q.x, m.z + oz - q.z) > 80);
     });
     const pool = ok.length ? ok : g.edges.filter(e => !g.nodes[e.a].mouth && !g.nodes[e.b].mouth);
     const first = (this.r() * pool.length) | 0;
@@ -135,6 +155,7 @@ export class Robber {
     this.dashT = 0;
     this.restT = 0;
     this.litT = 0;
+    this.stunT = -STUN_T;
     this.active = true;
     this.group.visible = true;
     this.place(0, 0);
@@ -161,8 +182,16 @@ export class Robber {
       if (this.dashT <= 0) this.restT = DASH_REST;
     } else if (this.restT > 0) this.restT -= dt;
     const dash = this.dashT > 0 && !frozen;
-    this.flee = dash || d < FLEE_R;
+    const police = this.role === 'police';
+    if (this.stunT > -STUN_T) this.stunT -= dt;
+    this.flee = police ? this.hunt : dash || d < FLEE_R;
     let target = frozen ? 0 : dash ? DASH_V : d < FLEE_R ? V_FLEE : V_CRUISE;
+    if (police) {
+      target = frozen || this.stunT > 0 ? 0 : !this.hunt ? V_CRUISE : d > 110 ? V_HUNT_FAR : d > 40 ? V_HUNT : V_HUNT_NEAR;
+      // (beside the kid standing still: it stops there too, wherever it came from)
+      const kid = traffic.find(c => c.id === KID_ID);
+      if (this.hunt && kid && d < 9 && Math.abs(kid.v) < 1.5) target = 0;
+    }
     // never through a car (G7): a car going its way in the corridor ahead is
     // followed, braking early enough to stop 2.5 m behind it (v² = 2·a·d); a
     // car going its way that pulls over for it (fleeing, the traffic makes
@@ -252,7 +281,8 @@ export class Robber {
       // oncoming lane while it is clear and there's room before the junction,
       // back in once past it (or for the junction, or a car coming)
       if (hunted && !this.curve) {
-        const slow = !!blocker && blockAhead < 26 && blocker.dodge < 1 && blocker.v < target - 1;
+        // (the kid ahead isn't overtaken: the police follow them, G23)
+        const slow = !!blocker && blocker.id !== KID_ID && blockAhead < 26 && blocker.dodge < 1 && blocker.v < target - 1;
         if (!this.overtaking && slow && !oncoming && toCurve > 45) this.overtaking = true;
         else if (this.overtaking && (!alongside || toCurve < 14 || (oncoming && this.off < 3))) this.overtaking = false;
       } else if (!this.curve) this.overtaking = false;
@@ -309,7 +339,7 @@ export class Robber {
       if (left < toCurve) { this.s += left * this.dir; left = 0; break; }
       left -= Math.max(0, toCurve);
       this.s = this.dir > 0 ? e.len - IN : IN;
-      const next = this.nextStreet(node, px, pz, d < FLEE_R || dash);
+      const next = this.nextStreet(node, px, pz, this.role === 'police' ? this.hunt : d < FLEE_R || dash);
       this.curve = { ...junctionPath(g, e, this.dir, node, next), s: 0, next, node: node.id };
     }
     this.place(elapsed, dt);
@@ -341,6 +371,7 @@ export class Robber {
     let opts = node.edges.map(id => g.edges[id]).filter(o => o.id !== e.id && !g.nodes[o.a === at ? o.b : o.a].mouth);
     if (!opts.length) opts = [e]; // the street ends here: back the way it came
     let next: SEdge;
+    if (flee && this.role === 'police') return this.toward(node, opts, px, pz);
     if (flee && this.r() > 0.2) {
       // away from the police: the far end that ends up farthest from them
       next = opts.reduce((best, o) => {
@@ -350,6 +381,33 @@ export class Robber {
       });
     } else next = opts[(this.r() * opts.length) | 0];
     return next;
+  }
+
+  /** how fast it goes (m/s) */
+  get speed(): number { return this.v; }
+
+  /** the police: the street that leads to (px, pz) — the kid's own street at
+   * its end, else the first of the shortest way there */
+  private toward(node: SNode, opts: SEdge[], px: number, pz: number): SEdge {
+    const g = this.graph!, x = px - this.ox, z = pz - this.oz;
+    const here = g.nearest(x, z);
+    if (here && here.dist < 25) {
+      const own = opts.find(o => o.id === here.edge.id);
+      if (own) return own;
+    }
+    // (each way on, by how far it still is from its far end)
+    let best = opts[0], bd = Infinity;
+    for (const o of opts) {
+      const far = o.a === node.id ? o.b : o.a;
+      for (const end of here ? [here.edge.a, here.edge.b] : []) {
+        const path = g.route(far, end);
+        if (!path) continue;
+        let c = o.len + Math.hypot(g.nodes[end].x - x, g.nodes[end].z - z);
+        for (let k = 1; k < path.length; k++) c += Math.hypot(g.nodes[path[k]].x - g.nodes[path[k - 1]].x, g.nodes[path[k]].z - g.nodes[path[k - 1]].z);
+        if (c < bd) { bd = c; best = o; }
+      }
+    }
+    return best;
   }
 
   private place(elapsed: number, dt: number): void {
@@ -375,6 +433,15 @@ export class Robber {
     while (dh < -Math.PI) dh += Math.PI * 2;
     this.group.rotation.y += dt > 0 ? dh * Math.min(1, dt * 8) : dh;
     this.marker.position.set(0, 3.9 + Math.sin(elapsed * 3) * 0.3, 0);
+    if (this.lamps) {
+      // (the police hunting: its roof lamps flash on two beats, G3)
+      const phase = Math.floor(elapsed * 5) % 2;
+      for (const [list, beat] of [[this.lamps.red, 0], [this.lamps.blue, 1]] as Array<[THREE.Mesh[], number]>) for (const l of list) {
+        l.visible = this.hunt || !!l.userData.always;
+        (l.material as THREE.MeshBasicMaterial).color.setHex(this.hunt && phase === beat ? l.userData.lit : l.userData.dim);
+      }
+      if (this.hunt && nightLights()?.dark) nightLights()?.flash({ x: this.x, y: 2, z: this.z, color: phase ? 0x3a6bff : 0xff2a22, size: 7, pool: 22, strength: 1.4 });
+    }
     // at night: its lamps (G10)
     if (this.group.visible) nightLights()?.carLamps(this.group.position.x, this.group.position.y, this.group.position.z, this.group.rotation.y, 2.2, 1.0);
   }
@@ -403,6 +470,11 @@ export class Robber {
 
   /** the police got to it: dash off, unless dashing or resting already */
   startle(): boolean {
+    if (this.role === 'police') {
+      if (this.stunT > -STUN_T) return false;
+      this.stunT = STUN_T;
+      return true;
+    }
     if (this.dashT > 0 || this.restT > 0) return false;
     this.dashT = DASH_T;
     return true;

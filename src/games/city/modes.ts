@@ -2,10 +2,10 @@
 // `?mode=<id>` picks one; the old `?vehicle=` links still work as aliases.
 import { VEHICLES, type VehicleConfig } from './player.js';
 
-export type ModeId = 'truck' | 'police' | 'ambulance' | 'tow' | 'garbage' | 'heliPolice' | 'heliMedical' | 'plane' | 'boat' | 'policeBoat' | 'pirate' | 'train' | 'race' | 'car';
+export type ModeId = 'truck' | 'police' | 'ambulance' | 'tow' | 'garbage' | 'heliPolice' | 'heliMedical' | 'plane' | 'boat' | 'policeBoat' | 'pirate' | 'train' | 'race' | 'car' | 'sports' | 'taxi' | 'thief';
 
 /** emergency calls a mode answers (missions.ts) */
-export type CallKind = 'fire' | 'cat' | 'patient' | 'rescue' | 'breakdown' | 'trash';
+export type CallKind = 'fire' | 'cat' | 'patient' | 'rescue' | 'breakdown' | 'trash' | 'passenger' | 'loot';
 
 /** a checkpoint course: gates across streets, rings in the sky, buoys at sea */
 export type CourseKind = 'gates' | 'rings' | 'buoys';
@@ -32,11 +32,15 @@ export interface ModeDef {
   pirate: boolean;
   /** the police boat (G15): boats breaking the law to pull over */
   quarry: boolean;
+  /** the kid is the thief (G23): police cars hunt them while the loot is on board */
+  thief: boolean;
+  /** a free drive: no calls, no course, no score */
+  free: boolean;
   /** where the vehicle starts (race: on a race island's starting grid) */
   spawn: 'street' | 'sea' | 'rail' | 'race';
 }
 
-const base = { calls: [] as CallKind[], course: null, stations: false, lightbar: false, searchlight: false, winch: false, chase: false, pirate: false, quarry: false, spawn: 'street' as const };
+const base = { calls: [] as CallKind[], course: null, stations: false, lightbar: false, searchlight: false, winch: false, chase: false, pirate: false, quarry: false, thief: false, free: false, spawn: 'street' as const };
 
 export const MODES: Record<ModeId, ModeDef> = {
   truck: { ...base, id: 'truck', icon: '🚒', vehicle: VEHICLES.truck, calls: ['fire', 'cat', 'fire', 'rescue'], lightbar: true },
@@ -54,7 +58,13 @@ export const MODES: Record<ModeId, ModeDef> = {
   train: { ...base, id: 'train', icon: '🚆', vehicle: VEHICLES.train, stations: true, spawn: 'rail' },
   race: { ...base, id: 'race', icon: '🏎️', vehicle: VEHICLES.kart, spawn: 'race' },
   // a free drive: a family car and the islands, no missions at all
-  car: { ...base, id: 'car', icon: '🚗', vehicle: VEHICLES.car },
+  car: { ...base, id: 'car', icon: '🚗', vehicle: VEHICLES.car, free: true },
+  // …and the same in the red sports car (which races too: raceCars.ts)
+  sports: { ...base, id: 'sports', icon: '🏎️', vehicle: VEHICLES.sports, free: true },
+  // the taxi (G24): people waving at the kerb, each taken where they want to go
+  taxi: { ...base, id: 'taxi', icon: '🚕', vehicle: VEHICLES.taxi, calls: ['passenger'] },
+  // the thief (G23): sacks of coins to grab, the police to shake off on the way to the hideout
+  thief: { ...base, id: 'thief', icon: '🦹', vehicle: VEHICLES.thief, calls: ['loot'], thief: true },
 };
 
 /** old ?vehicle= values */

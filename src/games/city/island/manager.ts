@@ -12,8 +12,8 @@ import { islandReady } from '../../../worlds/islandData.js';
 import type { Threat } from './walkers.js';
 import type { Chaser } from './cars.js';
 
-/** a traffic car as a getaway car sees it */
-export interface TrafficCar { x: number; z: number; h: number; len: number; dodge: number; v: number; turning: boolean }
+/** a traffic car as a getaway car sees it (`id`: only the kid's own, KID_ID) */
+export interface TrafficCar { id?: number; x: number; z: number; h: number; len: number; dodge: number; v: number; turning: boolean }
 
 const NEAR = 200;   // m from a neighbour island's edge that wakes it
 const KEEP = 4;     // simulations kept in memory (active + dormant)

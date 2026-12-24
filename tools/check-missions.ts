@@ -21,7 +21,7 @@ let fails = 0;
 const fail = (m: string): void => { fails++; console.log('  FAIL ' + m); };
 
 let crossings = 0;
-for (const calls of [['fire', 'fire', 'cat'], ['patient'], ['breakdown'], ['trash']] as ObjectiveType[][]) {
+for (const calls of [['fire', 'fire', 'cat'], ['patient'], ['breakdown'], ['trash'], ['passenger'], ['loot']] as ObjectiveType[][]) {
   const m = new Missions(new THREE.Scene(), calls);
   let [bx, by] = [1, 0];
   m.setCity(bx, by, bx * CITY_PITCH, by * CITY_PITCH);

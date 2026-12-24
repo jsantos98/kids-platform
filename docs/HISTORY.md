@@ -5,6 +5,25 @@ game looked that day; the [README](../README.md) always shows the latest.
 
 ---
 
+## 2026-12-24 — a red sports car, a taxi, and being the thief
+
+Three wishes from the child. **A red sports car**, low and fast, built for the
+game: a free drive of its own in the city, and a car in the race's line-up.
+**A taxi**: people wave on the corners, climb in and say where to — home, a
+shop, the park, the station — and walk to their door when they get there. And
+**being the thief**: grab a sack of coins, put it on the roof and get to the
+hideout with three police cars behind, sirens on. The police are a little
+slower than the kid and never ram; only standing still beside one for a few
+seconds gives the coins back, and there are always more.
+
+| | |
+|---|---|
+| ![The red sports car in town](history/2026-12-24-red-car-taxi-thief/red-car.jpg) | ![The red sports car on the race's grid](history/2026-12-24-red-car-taxi-thief/red-car-race.jpg) |
+| ![A passenger walking to the taxi](history/2026-12-24-red-car-taxi-thief/taxi-pickup.jpg) | ![…and to their door](history/2026-12-24-red-car-taxi-thief/taxi-door.jpg) |
+| ![A sack of coins on the roof, a police car ahead](history/2026-12-24-red-car-taxi-thief/thief-police.jpg) | ![An officer takes the coins back](history/2026-12-24-red-car-taxi-thief/thief-caught.jpg) |
+
+---
+
 ## 2026-10-31 — two players, two wheels, one world
 
 A second steering wheel, and the child asked to play together. The game is

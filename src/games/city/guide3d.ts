@@ -179,7 +179,7 @@ export class GuideArrow {
  * itself (makeIconSprite), so the kid sees there is a goal and what it is */
 export const GOAL_ICON = { robber: '🦹', gates: '🏁', rings: '⭕', buoys: '🚩', station: '🚉', rival: '🏴', merchant: '🏳️', treasure: '💰',
   speeder: '🚤', breakdown: '🚗', trash: '🗑️',
-  hospital: '🏥', prison: '🚔', repair: '🔧', depot: '♻️', pier: '⚓' } as const;
+  hospital: '🏥', prison: '🚔', repair: '🔧', depot: '♻️', pier: '⚓', police: '🚓' } as const;
 
 const iconTex = new Map<string, THREE.CanvasTexture>();
 

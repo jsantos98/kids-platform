@@ -44,7 +44,13 @@ const WALK_WARN = 90;
 
 /** a ground vehicle the walkers get out of the way of (world coordinates;
  * heading atan2(x, z), v signed, footprint half-length / half-width) */
-export interface Threat { x: number; z: number; heading: number; v: number; halfL: number; halfW: number }
+export interface Threat {
+  x: number; z: number; heading: number; v: number; halfL: number; halfW: number;
+  /** on foot (G22): nobody runs from it, they only step round it, and the
+   * cars stop for it at a crosswalk as for any walker — `still` is how long
+   * it has been standing (s) */
+  foot?: { still: number };
+}
 
 interface Walker {
   edge: number;
@@ -395,7 +401,8 @@ export class IslandWalkers {
         // path, where a truck outruns anyone
         const front = along * mv - hl;
         const reach = Math.max(4, Math.abs(threat.v) * LOOK);
-        if (Math.abs(lat) < band && front > -2 * hl && front < reach) {
+        // (somebody on foot is no danger: only the clamp below)
+        if (threat.foot) { /* nobody runs */ } else if (Math.abs(lat) < band && front > -2 * hl && front < reach) {
           running = true;
           const step = Math.min(DODGE_V * dt, band + 0.4 - Math.abs(lat));
           const pref = lat >= 0 ? 1 : -1;
@@ -420,7 +427,7 @@ export class IslandWalkers {
           const q = !this.free(q0.x, q0.z) && this.free(q1.x, q1.z) ? q1 : q0;
           w.fx += q.x - x; w.fz += q.z - z;
           x = q.x; z = q.z;
-          running = true;
+          if (!threat.foot) running = true;
         }
       }
       if (!running) {

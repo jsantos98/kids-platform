@@ -13,8 +13,9 @@ export interface GameEntry {
   readonly blurb: string;
   url: string;
   /** the garage's turntable model: a kit GLB (its length in metres and the
-   * turn it needs to face +z), or a procedural stand-in by name */
-  model: { glb?: string; len: number; yaw?: number; make?: 'heliMedical' | 'heliPolice' | 'plane' };
+   * turn it needs to face +z), a procedural stand-in by name, or a character
+   * (characters.ts) */
+  model: { glb?: string; len: number; yaw?: number; make?: 'heliMedical' | 'heliPolice' | 'plane'; who?: string };
   /** its garage colour (the ring and the glow round its button) */
   color: string;
   /** how it's driven, for the garage's key help (keys.ts): what W / S do,
@@ -23,10 +24,10 @@ export interface GameEntry {
   controls: { drive: Drive; siren: boolean };
 }
 
-/** what the gas and brake keys do: road vehicles, the boat and the kart
+/** what the gas and brake keys do: on foot they walk on and step back, road vehicles, the boat and the kart
  * speed up and brake (then reverse), the helicopter flies forward and back,
  * the plane only goes faster and slower, the train goes and brakes */
-export type Drive = 'road' | 'heli' | 'plane' | 'boat' | 'train' | 'race';
+export type Drive = 'foot' | 'road' | 'heli' | 'plane' | 'boat' | 'train' | 'race';
 
 const mode = (id: string): string => `play/city.html?mode=${id}`;
 
@@ -59,6 +60,11 @@ export const GAMES: GameEntry[] = [
     id: 'thief', icon: '🦹', color: '#6b6f7d',
     controls: { drive: 'road', siren: false },
     url: mode('thief'), model: { glb: 'assets/kenney/sedan.glb', len: 4.4 },
+  }),
+  entry({
+    id: 'walk', icon: '🐰', color: '#d98a5f',
+    controls: { drive: 'foot', siren: false },
+    url: mode('walk'), model: { who: 'bunny', len: 1.25 },
   }),
   entry({
     id: 'truck', icon: '🚒', color: '#e25c5c',

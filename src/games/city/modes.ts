@@ -2,7 +2,7 @@
 // `?mode=<id>` picks one; the old `?vehicle=` links still work as aliases.
 import { VEHICLES, type VehicleConfig } from './player.js';
 
-export type ModeId = 'truck' | 'police' | 'ambulance' | 'tow' | 'garbage' | 'heliPolice' | 'heliMedical' | 'plane' | 'boat' | 'policeBoat' | 'pirate' | 'train' | 'race' | 'car' | 'sports' | 'taxi' | 'thief';
+export type ModeId = 'truck' | 'police' | 'ambulance' | 'tow' | 'garbage' | 'heliPolice' | 'heliMedical' | 'plane' | 'boat' | 'policeBoat' | 'pirate' | 'train' | 'race' | 'car' | 'sports' | 'taxi' | 'thief' | 'walk';
 
 /** emergency calls a mode answers (missions.ts) */
 export type CallKind = 'fire' | 'cat' | 'patient' | 'rescue' | 'breakdown' | 'trash' | 'passenger' | 'loot';
@@ -65,6 +65,8 @@ export const MODES: Record<ModeId, ModeDef> = {
   taxi: { ...base, id: 'taxi', icon: '🚕', vehicle: VEHICLES.taxi, calls: ['passenger'] },
   // the thief (G23): sacks of coins to grab, the police to shake off on the way to the hideout
   thief: { ...base, id: 'thief', icon: '🦹', vehicle: VEHICLES.thief, calls: ['loot'], thief: true },
+  // the same on foot (G22): the character is ?who= (characters.ts)
+  walk: { ...base, id: 'walk', icon: '🐰', vehicle: VEHICLES.foot, free: true },
 };
 
 /** old ?vehicle= values */

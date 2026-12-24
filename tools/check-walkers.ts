@@ -5,21 +5,24 @@
 // (island/walkers.ts) at 60 fps, and fails if any walker is ever inside the
 // footprint, or a walker the vehicle displaced ever stands on a lot, in the
 // river or in the sea.
-// Run: npx tsx tools/check-walkers.ts [baseSeed]
+// Run: npx tsx tools/check-walkers.ts [baseSeed] [--island=bx,by ...]
+// (an island takes minutes: run them side by side, one --island each)
 import * as THREE from 'three';
 import { setCityBase, CITY_PITCH } from '../src/worlds/cityGrid.js';
 import { graphFor } from '../src/worlds/streetGraph.js';
 import { occupancyFor, LOT, RIVER, SEA } from '../src/worlds/grid.js';
 import { IslandWalkers, type Threat } from '../src/games/city/island/walkers.js';
 
-const base = Number(process.argv[2] ?? 7) | 0;
+const base = Number(process.argv.slice(2).find(a => !a.startsWith('--')) ?? 7) | 0;
+const picked = process.argv.filter(a => a.startsWith('--island=')).map(a => a.slice(9).split(',').map(Number) as [number, number]);
+const ISLANDS: Array<[number, number]> = picked.length ? picked : [[1, 0], [0, 1], [2, 2]];
 setCityBase(base);
 const HALF_L = 3.3, HALF_W = 1.15; // the fire truck (player.ts: glbLen 6.6, halfW 1.15)
 const V = 15;
 const DT = 1 / 60;
 let fails = 0;
 
-for (const [bx, by] of [[1, 0], [0, 1], [2, 2]] as const) {
+for (const [bx, by] of ISLANDS) {
   const t0 = performance.now();
   const ox = bx * CITY_PITCH, oz = by * CITY_PITCH;
   const g = graphFor(bx, by);

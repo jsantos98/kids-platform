@@ -10,6 +10,7 @@ import { autoSpeed } from '../engine/settings.js';
 import { IS_COOP, COOP_SLOT } from '../coopLink.js';
 
 const GAS_BRAKE: Record<Drive, [Key, Key]> = {
+  foot: ['keys.walk', 'keys.stepBack'],
   road: ['keys.gas', 'keys.brakeReverse'],
   heli: ['keys.forward', 'keys.back'],
   plane: ['keys.faster', 'keys.slower'],

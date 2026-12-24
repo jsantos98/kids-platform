@@ -24,6 +24,25 @@ seconds gives the coins back, and there are always more.
 
 ---
 
+## 2026-12-24 — on foot: be the rabbit
+
+The child asked to "drive" a person, or an animal like the rabbit. A new card
+in the garage, **Passeio a Pé**, opens a second row with eight animals (the
+rabbit first) and twelve people, and the one chosen walks round the islands
+with the same wheel and pedals: no missions, no arrow, just looking around.
+
+A character turns on the spot, slides along walls and walks round lamp posts
+by itself, so it can't get stuck, and nothing it touches is a crash. The cars
+stop for it at the crosswalks, the way they do for everybody else, and a train
+only puts it back on the pavement. Two players can walk together.
+
+| | |
+|---|---|
+| ![Choosing the rabbit in the garage](history/2026-12-24-on-foot/garage.jpg) | ![Crossing at a zebra while a car waits](history/2026-12-24-on-foot/crossing.jpg) |
+| ![Luna by a street lamp at dusk](history/2026-12-24-on-foot/dusk.jpg) | ![Two players on foot, a rabbit and Sara](history/2026-12-24-on-foot/two-players.jpg) |
+
+---
+
 ## 2026-12-24 — roads that join up, and trains that go on to the right island
 
 Every avenue stopped a few metres short of its causeway, leaving a strip of

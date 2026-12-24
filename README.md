@@ -59,6 +59,7 @@ and carries on from a spot just behind.
 | 🏎️ Red sports car | The same free drive in a low, fast red sports car (it races too: pick it in the race's line-up) |
 | 🚕 Taxi | Stop for people waving on the corners and take each one where they want to go: home, a shop, the park, the station |
 | 🦹 Getaway car | Be the thief: grab a sack of coins and shake off the police on the way to the hideout — keep moving and they never catch you |
+| 🐰 Walk | Be a rabbit, a cat, a panda… or one of twelve people, and walk wherever you like; the cars stop at the crosswalks |
 
 | | |
 |---|---|
@@ -72,6 +73,7 @@ and carries on from a spot just behind.
 | ![The plane coming down onto an airport's runway](docs/screenshots/plane-landing.jpg) | ![Rolling out on the runway past the control tower](docs/screenshots/plane-runway.jpg) |
 | ![An airport on its own island, with its causeway](docs/screenshots/airport.jpg) | ![The race grid: eight cars, the child last](docs/screenshots/race-grid.jpg) |
 | ![The free-drive car in the city](docs/screenshots/car.jpg) | ![The garage's auto speed setting](docs/screenshots/auto-speed.jpg) |
+| ![The rabbit crossing at a zebra while a car waits](docs/screenshots/walk.jpg) | ![Choosing a character in the garage](docs/screenshots/walk-garage.jpg) |
 
 Reaching a call opens its **mission scene** — a street built from the same
 kits as the city, with the very house, car or tree the call showed on fire,

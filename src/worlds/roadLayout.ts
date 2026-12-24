@@ -20,6 +20,10 @@
 // local X; the T is closed on its north (-z) side; the bend joins west and
 // south; the end cap opens east. A kit piece rotated by ry turns every
 // heading by +ry (heading = atan2(x, z)).
+import { causewaySpan } from './coast.js';
+import { CITY_PITCH } from './cityGrid.js';
+import { ISLAND } from './world.js';
+import { DECK_LAP } from './deckDims.js';
 import { ROUNDABOUT_REACH, ROAD_HALF, polePoints, cityPlanFor, type CityPlan, type PNode, type PEdge } from './cityPlan.js';
 
 export { ROUNDABOUT_REACH };
@@ -40,6 +44,9 @@ export interface RoadPiece {
   crosswalks: boolean;
   /** a polygon pad's outline (city-local), counter-clockwise in heading */
   poly?: Array<{ x: number; z: number }>;
+  /** a polygon pad's arm mouths: the middle of each side a street leaves by
+   * (every other side is a kerb) */
+  mouths?: Array<{ x: number; z: number }>;
 }
 
 type V = { x: number; z: number };
@@ -82,6 +89,7 @@ export function nodePiece(plan: CityPlan, n: PNode): RoadPiece | null {
   // an oblique node: the polygon of its arms' carriageways and kerb corners
   const reach = n.reach;
   const poly: V[] = [];
+  const mouths = arms.map((u, i) => ({ x: n.x + u.x * reach[i], z: n.z + u.z * reach[i] }));
   const k = arms.length;
   // a bend at any angle: shaped as the kit's own bend — the inner kerbs meet
   // at a corner, and the outer kerb runs round it on an arc a full road
@@ -117,7 +125,7 @@ export function nodePiece(plan: CityPlan, n: PNode): RoadPiece | null {
         poly.push({ x: C.x + Math.sin(ang) * W, z: C.z + Math.cos(ang) * W });
       }
       const maxR = Math.max(...reach);
-      return { kind: 'pad', x: n.x, z: n.z, ry: 0, lx: maxR * 2, lz: maxR * 2, crosswalks: n.signalized, poly };
+      return { kind: 'pad', x: n.x, z: n.z, ry: 0, lx: maxR * 2, lz: maxR * 2, crosswalks: n.signalized, poly, mouths };
     }
   }
   for (let i = 0; i < k; i++) {
@@ -141,7 +149,15 @@ export function nodePiece(plan: CityPlan, n: PNode): RoadPiece | null {
     }
   }
   const maxR = Math.max(...reach);
-  return { kind: 'pad', x: n.x, z: n.z, ry: 0, lx: maxR * 2, lz: maxR * 2, crosswalks: n.signalized, poly };
+  return { kind: 'pad', x: n.x, z: n.z, ry: 0, lx: maxR * 2, lz: maxR * 2, crosswalks: n.signalized, poly, mouths };
+}
+
+/** is the pad side a -> b a kerb, rather than an arm's mouth? (told apart by
+ * its length — a mouth is 14 m — a kerb that happened to be 14 m long went
+ * bare, without kerb or pavement) */
+export function isKerb(p: RoadPiece, a: V, b: V): boolean {
+  const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+  return !p.mouths!.some(m => Math.hypot(m.x - x, m.z - z) < 0.05);
 }
 
 /** the straights filling one edge between its two node pads */
@@ -171,13 +187,40 @@ export function cityRoadPieces(plan: CityPlan): RoadPiece[] {
   return out;
 }
 
+/**
+ * A causeway avenue's straights are cut off exactly where its deck starts
+ * (R35): the tiles are laid from the junction out, so the last one straddles
+ * the shore anywhere — left whole it hung over the sea, dropped it left up to
+ * 7 m of bare sand between the street and the causeway. Null: all deck.
+ */
+export function clipToShore(plan: CityPlan, p: RoadPiece): RoadPiece | null {
+  if (p.kind !== 'straight') return p;
+  const { bx, by, exits } = plan;
+  const alongX = Math.abs(Math.cos(p.ry)) > 0.999, alongZ = Math.abs(Math.sin(p.ry)) > 0.999;
+  const c = ISLAND / 2, on = (v: number, line: number): boolean => Math.abs(v - line * 64) < 0.5;
+  let lo = -Infinity, hi = Infinity;
+  if (alongZ && p.z > c && on(p.x, exits.s)) hi = causewaySpan(bx, by, 's').from - DECK_LAP;
+  else if (alongZ && p.z < c && on(p.x, exits.n)) lo = causewaySpan(bx, by - 1, 's').to - CITY_PITCH + DECK_LAP;
+  else if (alongX && p.x > c && on(p.z, exits.e)) hi = causewaySpan(bx, by, 'e').from - DECK_LAP;
+  else if (alongX && p.x < c && on(p.z, exits.w)) lo = causewaySpan(bx - 1, by, 'e').to - CITY_PITCH + DECK_LAP;
+  else return p;
+  const at = alongZ ? p.z : p.x;
+  const a = Math.max(lo, at - p.lx / 2), b = Math.min(hi, at + p.lx / 2);
+  if (b - a < 0.05) return null;
+  if (b - a > p.lx - 1e-6) return p;
+  const m = (a + b) / 2;
+  return { ...p, lx: b - a, ...(alongZ ? { z: m } : { x: m }) };
+}
+
 const chunkCache = new WeakMap<CityPlan, Map<string, RoadPiece[]>>();
 /** the pieces chunk (cx, cz) lays: those whose centre falls inside it */
 export function chunkRoadPieces(plan: CityPlan, cx: number, cz: number): RoadPiece[] {
   let m = chunkCache.get(plan);
   if (!m) {
     m = new Map();
-    for (const p of cityRoadPieces(plan)) {
+    for (const q of cityRoadPieces(plan)) {
+      const p = clipToShore(plan, q);
+      if (!p) continue;
       const k = `${Math.floor(p.x / 64)},${Math.floor(p.z / 64)}`;
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(p);

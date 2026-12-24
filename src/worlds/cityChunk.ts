@@ -22,7 +22,8 @@ import { TILE } from './raceLoop.js';
 /** the race track's surface height: flush with the street asphalt */
 export const TRACK_TOP = 0.19;
 import { STRAIT } from './cityGrid.js';
-import { chunkRoadPieces, nodePiece, nodeReach, armDir, pieceOutline, trafficPoles } from './roadLayout.js';
+import { rampBox } from './causewayDeck.js';
+import { chunkRoadPieces, isKerb, type RoadPiece, nodePiece, nodeReach, armDir, pieceOutline, trafficPoles } from './roadLayout.js';
 import { crosswalksFor, CW_HALF, CW_W } from './crosswalks.js';
 
 export { WORLD_CHUNKS }; // re-exported for the game layer
@@ -215,6 +216,7 @@ const ROOFS = [0xcf7d6d, 0x8ba7bf, 0xc4a687, 0x9dbd80, 0xb8a4d4];
  * polygon pads: asphalt, the darker gutter band, the kerb's top and face */
 const ROAD_ASPHALT = 0x666b80;
 const ROAD_GUTTER = 0x515566;
+const ROAD_LINE = 0x8e95b3;
 const ROAD_KERB = 0xbdc6ee;
 const ROAD_KERB_FACE = 0x9da4c4;
 /** the kit straight's cross-section (m from its edge): kerb, then gutter */
@@ -361,19 +363,15 @@ function bakeCityChunk(bx: number, by: number, cx: number, cz: number): { B: Bak
       }
     }
   }
-  // street bridges over the river: steel girders + cream rail caps + abutments,
+  // street bridges over the river: steel girders + cream rail caps,
   // turned to the street
   for (const b of bridges) {
     const ux = Math.sin(b.heading), uz = Math.cos(b.heading);
     const nx = uz, nz = -ux;
-    const hw = river.halfAt(b.x, b.z) + 5.5; // span past the water
     for (const sd of [-1, 1]) {
       const off = ROAD_HALF + 0.9;
       B.box(0.55, 0.62, 20, BRIDGE_STEEL, b.x + nx * sd * off, 0.4, b.z + nz * sd * off, 0, b.heading, 0);
       B.box(0.34, 0.14, 20, 0xe8e4d8, b.x + nx * sd * off, 0.78, b.z + nz * sd * off, 0, b.heading, 0);
-    }
-    for (const sd of [-1, 1]) {
-      B.box(hw * 2 + 6, 0.55, 1.3, BRIDGE_STEEL, b.x + ux * sd * 10.2, 0.28, b.z + uz * sd * 10.2, 0, b.heading, 0);
     }
   }
 
@@ -384,32 +382,33 @@ function bakeCityChunk(bx: number, by: number, cx: number, cz: number): { B: Bak
     if (mx >= X0 && mx < X0 + CH && mz >= Z0 && mz < Z0 + CH) bakeBridgeDeck(d);
   }
   /** a box `w` wide, `h` tall, `l` long, turned to the deck's heading and
-   * tilted to its slope, centred `t` along it and `a` across (+ = right) */
+   * climbing its slope (rampBox: its ends upright), centred `t` along it and `a` across (+ = right) */
   function deckBox(d: RiverDeck, t: number, l: number, a: number, w: number, h: number, lift: number, color: number): void {
     const y0 = riverDeckProfile(d, t - l / 2), y1 = riverDeckProfile(d, t + l / 2);
-    const pitch = Math.atan2(y1 - y0, l);
-    const g = new THREE.BoxGeometry(w, h, l / Math.cos(pitch) + 0.04);
-    g.rotateX(-pitch);
+    const g = rampBox(w, h, l, y1 - y0);
     g.rotateY(d.heading);
     const rx = Math.cos(d.heading), rz = -Math.sin(d.heading);
     g.translate(d.ax + d.ux * t + rx * a, (y0 + y1) / 2 + lift, d.az + d.uz * t + rz * a);
     B.add(g, color);
   }
   function bakeBridgeDeck(d: RiverDeck): void {
-    const TOP = 0.13; // the kit road's top (the tiles rest at 0.1)
+    const TOP = 0.13;
     const STEP = 2;
     for (let t = 0; t < d.len - 1e-6; t += STEP) {
       const l = Math.min(STEP, d.len - t), tm = t + l / 2;
-      deckBox(d, tm, l, 0, ROAD_HALF * 2, 0.5, TOP - 0.25, ROAD_ASPHALT);
+      // the kit road's own section carried over (R35), level with the tiles
+      // at both ends: asphalt 0.135, gutter and centre line 0.14, kerb 0.18
+      deckBox(d, tm, l, 0, ROAD_HALF * 2, 0.5, -0.115, ROAD_ASPHALT);
+      deckBox(d, tm, l, 0, 0.28, 0.1, 0.09, ROAD_LINE);
       for (const sd of [-1, 1]) {
-        // kerb, walkway and a cream parapet
-        deckBox(d, tm, l, sd * (ROAD_HALF + 0.35), 0.7, 0.62, TOP - 0.19, ROAD_KERB);
-        deckBox(d, tm, l, sd * (ROAD_HALF + 1.8), 2.2, 0.6, TOP - 0.2, SIDEWALK);
+        deckBox(d, tm, l, sd * (ROAD_HALF - KERB_W - GUTTER_W / 2), GUTTER_W, 0.1, 0.09, ROAD_GUTTER);
+        deckBox(d, tm, l, sd * (ROAD_HALF - KERB_W / 2), KERB_W, 0.1, 0.13, ROAD_KERB);
+        // walkway and a cream parapet
+        deckBox(d, tm, l, sd * (ROAD_HALF + 1.45), 2.9, 0.6, TOP - 0.2, SIDEWALK);
         deckBox(d, tm, l, sd * (d.half - 0.25), 0.5, 1.4, TOP + 0.4, 0xe8e4d8);
         // steel fascia girders under the raised part
         if (riverDeckProfile(d, tm) > 0.35) deckBox(d, tm, l, sd * (d.half - 0.6), 0.9, 0.9, TOP - 0.85, BRIDGE_STEEL);
       }
-      if (Math.floor(t / STEP) % 3 === 0) deckBox(d, tm, Math.min(1.6, l), 0, 0.25, 0.04, TOP + 0.02, 0xe8e4d8);
     }
     // stone piers on both banks, down into the river bed
     const pts = river.pts;
@@ -474,7 +473,8 @@ function bakeCityChunk(bx: number, by: number, cx: number, cz: number): { B: Bak
    * gutter band and the raised kerb, mitred where two kerbs meet — so the
    * straights' kerbs run on round the corner instead of stopping at a bare
    * slab */
-  function padSurface(raw: Array<{ x: number; z: number }>): void {
+  function padSurface(pad: RoadPiece): void {
+    const raw = pad.poly!;
     const poly = raw.filter((q, i) => Math.hypot(q.x - raw[(i + 1) % raw.length].x, q.z - raw[(i + 1) % raw.length].z) > 0.05);
     const N = poly.length;
     if (N < 3) return;
@@ -484,7 +484,7 @@ function bakeCityChunk(bx: number, by: number, cx: number, cz: number): { B: Bak
     const inSg = area > 0 ? 1 : -1; // which side of each edge is inside
     const kerb = poly.map((a, i) => {
       const b = poly[(i + 1) % N];
-      return Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - ROAD_HALF * 2) >= 0.05;
+      return isKerb(pad, a, b);
     });
     /** vertex i moved in by w off every kerb edge meeting it (the mouths stay put) */
     const inset = (i: number, w: number): { x: number; z: number } => {
@@ -538,7 +538,7 @@ function bakeCityChunk(bx: number, by: number, cx: number, cz: number): { B: Bak
     if (occ.bits(p.x, p.z) & SEA) continue;
     if (p.kind === 'straight' && onDeck(p.x, p.z, 'road', -0.5)) continue;
     if (p.kind === 'pad') {
-      padSurface(p.poly!);
+      padSurface(p);
       continue;
     }
     if (hasRoadKit) {
@@ -579,8 +579,10 @@ function bakeCityChunk(bx: number, by: number, cx: number, cz: number): { B: Bak
     const mx = a.x + e.ux * e.len / 2, mz = a.z + e.uz * e.len / 2;
     return builtD(plan.districtAt(mx - e.uz * 14, mz + e.ux * 14)) || builtD(plan.districtAt(mx + e.uz * 14, mz - e.ux * 14));
   };
+  // (a junction on the edge of town: a built street's pavement goes on round it)
   const nodeBuilt = (n: PNode): boolean =>
-    [[-12, -12], [12, -12], [-12, 12], [12, 12]].some(([dx, dz]) => builtD(plan.districtAt(n.x + dx, n.z + dz)));
+    [[-12, -12], [12, -12], [-12, 12], [12, 12]].some(([dx, dz]) => builtD(plan.districtAt(n.x + dx, n.z + dz)))
+    || n.edges.some(id => edgeBuilt(plan.edges[id]));
   const walkReach = (n: PNode, e: PEdge): number => {
     if (n.mouth) return 0;
     if (n.plaza) return ROUNDABOUT_REACH - 5.8;
@@ -654,17 +656,33 @@ function bakeCityChunk(bx: number, by: number, cx: number, cz: number): { B: Bak
         }
       }
     } else {
-      // an oblique pad: the band follows its kerbs, 0.55 m outside them
-      const pad = nodePiece(plan, n);
-      const poly = pad?.poly ?? [];
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i], b = poly[(i + 1) % poly.length];
-        if (Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - ROAD_HALF * 2) < 0.05) continue;
-        const mx = (a.x + b.x) / 2 - n.x, mz = (a.z + b.z) / 2 - n.z;
-        const ml = Math.hypot(mx, mz) || 1;
-        const o = { x: (mx / ml) * 0.55, z: (mz / ml) * 0.55 };
-        strip({ x: a.x + o.x, z: a.z + o.z }, { x: b.x + o.x, z: b.z + o.z }, 1.1, 0.06, SIDEWALK, SIDEWALK_Y);
-      }
+      // an oblique pad: the band runs 0 – 1.1 m outside each kerb, square to
+      // it, so it meets the streets' bands at the arm mouths; an outer corner
+      // is filled to its mitre (each strip pushed away from the pad's middle
+      // instead, they stopped short of each other and of the streets' bands:
+      // a notch of lawn at every corner — R35)
+      const pad = nodePiece(plan, n)!;
+      const raw = pad.poly!;
+      const poly = raw.filter((q, i) => Math.hypot(q.x - raw[(i + 1) % raw.length].x, q.z - raw[(i + 1) % raw.length].z) > 0.05);
+      const N = poly.length, W = 1.1;
+      let area = 0;
+      for (let i = 0; i < N; i++) { const a = poly[i], b = poly[(i + 1) % N]; area += a.x * b.z - b.x * a.z; }
+      const out = area > 0 ? 1 : -1;
+      const sides = poly.map((a, i) => {
+        const b = poly[(i + 1) % N], L = Math.hypot(b.x - a.x, b.z - a.z);
+        const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
+        return { a, b, ux, uz, nx: uz * out, nz: -ux * out, kerb: isKerb(pad, a, b) };
+      });
+      sides.forEach((e, i) => {
+        if (!e.kerb) return;
+        const h = W / 2;
+        strip({ x: e.a.x + e.nx * h, z: e.a.z + e.nz * h }, { x: e.b.x + e.nx * h, z: e.b.z + e.nz * h }, W, 0.06, SIDEWALK, SIDEWALK_Y);
+        const f = sides[(i + 1) % N];
+        // (an outer corner: the next kerb turns away from this band)
+        if (!f.kerb || (f.ux * e.nx + f.uz * e.nz) > -1e-3) return;
+        const m = W / (1 + e.nx * f.nx + e.nz * f.nz);
+        flat([e.b, { x: e.b.x + e.nx * W, z: e.b.z + e.nz * W }, { x: e.b.x + (e.nx + f.nx) * m, z: e.b.z + (e.nz + f.nz) * m }, { x: e.b.x + f.nx * W, z: e.b.z + f.nz * W }], SIDEWALK, SIDEWALK_Y + 0.03);
+      });
     }
   }
 

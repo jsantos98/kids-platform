@@ -7,6 +7,9 @@
 //   · the doors game (trainDoors.ts) can't get a child stuck: a perfect
 //     player, a child swinging the wheel and nobody at the wheel all get the
 //     doors open and shut again, and the train never moves while they're open.
+//   · the kid's train goes on from island to island without a jump, whichever
+//     way its line runs (R30): on the lines running north it used to come out
+//     two islands south of the portal, the camera flying after it.
 //   npx tsx tools/check-trains.ts
 import './headless-dom.js';
 import { readFileSync } from 'node:fs';
@@ -15,7 +18,8 @@ import { TRAIN_MODELS } from '../src/games/city/railway.js';
 import { PLATFORM_PARTS } from '../src/games/city/platform.js';
 import { TrainDoors, AUTO_T } from '../src/games/city/trainDoors.js';
 import { Railway } from '../src/games/city/railway.js';
-import { setCityBase } from '../src/worlds/cityGrid.js';
+import { setCityBase, cityAt } from '../src/worlds/cityGrid.js';
+import { lineDir } from '../src/worlds/railRoute.js';
 
 let fails = 0;
 const fail = (m: string): void => { fails++; console.log('  FAIL ' + m); };
@@ -115,5 +119,28 @@ console.log(`platforms: the widest train (${which}) ${widest.toFixed(2)} m each 
   if (moved < 2) fail(`pumping the gas, the train moved only ${moved.toFixed(1)} m in 15 s`);
 }
 
+// ---- over a portal, on a line running each way, and 10 s on ----
+{
+  setCityBase(7);
+  for (const dir of [1, -1] as const) {
+    const col = [1, 2, 3, 4, 5, 6].find(c => lineDir('ns', c) === dir)!;
+    const rail = new Railway(new THREE.Scene());
+    rail.addPlayer(col, 0, 900);
+    let prev = rail.playerPose()!, t = 0, crossed = 0;
+    while ((!crossed || t - crossed < 10) && t < 300) {
+      rail.setControls(1, 0);
+      t += 1 / 30;
+      rail.update(1 / 30, t, prev.x, prev.z);
+      const p = rail.playerPose()!;
+      const jump = Math.hypot(p.x - prev.x, p.z - prev.z), turn = Math.abs(Math.atan2(Math.sin(p.h - prev.h), Math.cos(p.h - prev.h)));
+      const from = cityAt(prev.x, prev.z), to = cityAt(p.x, p.z);
+      if (jump > 1 || turn > 0.5) { fail(`the kid's train (column ${col}, running ${dir > 0 ? 'south' : 'north'}) jumped ${jump.toFixed(0)} m, turned ${turn.toFixed(2)} rad going from island ${from.key} to ${to.key}`); break; }
+      if (to.key !== from.key) { crossed = t; if (to.by - from.by !== dir) fail(`the kid's train went from island ${from.key} to ${to.key}`); }
+      prev = p;
+    }
+    if (!crossed && t >= 300) fail(`the kid's train (column ${col}) never reached the next island in 300 s`);
+  }
+}
+
 if (fails) { console.log(`trains: FAIL — ${fails} problem(s) (G6)`); process.exit(1); }
-console.log('trains: PASS — the platforms clear every train, the doors game always ends, and the train waits for its doors (G6)');
+console.log('trains: PASS — the platforms clear every train, the doors game always ends, the train waits for its doors, and goes on over the portals without a jump (G6, R30)');

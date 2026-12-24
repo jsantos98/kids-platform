@@ -13,7 +13,7 @@ import { railNetFor, hasRailNet } from './railRoute.js';
 import { citySeed } from './cityGrid.js';
 import { segDist } from './streetGen.js';
 
-import { BRIDGE_H, TRESTLE_H, DECK_RAMP, BRIDGE_HALF, TRESTLE_HALF } from './deckDims.js';
+import { BRIDGE_H, TRESTLE_H, DECK_RAMP, MIN_DECK_RAMP, BRIDGE_HALF, TRESTLE_HALF } from './deckDims.js';
 export { BRIDGE_H, TRESTLE_H, DECK_RAMP, BRIDGE_HALF, TRESTLE_HALF };
 
 export interface RiverDeck {
@@ -28,6 +28,8 @@ export interface RiverDeck {
   half: number;
   /** crown height above the ground */
   h: number;
+  /** length of the ramp at each end */
+  ramp: number;
   /** road decks: the street edge they carry */
   edge: number;
 }
@@ -37,7 +39,7 @@ export interface RiverDeck {
 export function riverDeckProfile(d: RiverDeck, t: number): number {
   const e = Math.min(t, d.len - t);
   if (e <= 0) return 0;
-  const u = Math.min(1, e / DECK_RAMP);
+  const u = Math.min(1, e / d.ramp);
   return d.h * u * u * (3 - 2 * u);
 }
 
@@ -70,12 +72,15 @@ export function riverDecksFor(bx: number, by: number): RiverDeck[] {
         s0 = Math.min(s0, s - p.lx / 2);
         s1 = Math.max(s1, s + p.lx / 2);
       }
-      // (the tiles must reach a ramp past the water both ways, or the
-      // street keeps its plain crossing)
-      if (!(s0 <= sc - hw - DECK_RAMP + 0.5 && s1 >= sc + hw + DECK_RAMP - 0.5)) continue;
+      // (a junction close to the bank leaves less than a full ramp: the deck
+      // is ramped over what there is, its crown lower in proportion — left
+      // plain, one bridge in forty was a flat street with steel across it)
+      const room = Math.min(sc - hw - s0, s1 - sc - hw);
+      if (!(room >= MIN_DECK_RAMP)) continue;
+      const ramp = room >= DECK_RAMP - 0.5 ? DECK_RAMP : room;
       out.push({
         kind: 'road', ax: a.x + e.ux * s0, az: a.z + e.uz * s0, ux: e.ux, uz: e.uz, len: s1 - s0,
-        heading: e.heading, half: BRIDGE_HALF, h: BRIDGE_H, edge: e.id,
+        heading: e.heading, half: BRIDGE_HALF, h: BRIDGE_H * ramp / DECK_RAMP, ramp, edge: e.id,
       });
     }
     // ---- rail decks: each in-water run of a line, a ramp past the banks
@@ -106,7 +111,7 @@ export function riverDecksFor(bx: number, by: number): RiverDeck[] {
           return t > -8 && t < len + 8 && Math.abs((c.x - ax) * uz - (c.z - az) * ux) < 12;
         });
         if (dev < 0.8 && !clash) {
-          out.push({ kind: 'rail', ax, az, ux, uz, len, heading: Math.atan2(ux, uz), half: TRESTLE_HALF, h: TRESTLE_H, edge: -1 });
+          out.push({ kind: 'rail', ax, az, ux, uz, len, heading: Math.atan2(ux, uz), half: TRESTLE_HALF, h: TRESTLE_H, ramp: DECK_RAMP, edge: -1 });
         }
         k = end + 1;
       }

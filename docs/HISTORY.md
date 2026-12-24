@@ -5,6 +5,23 @@ game looked that day; the [README](../README.md) always shows the latest.
 
 ---
 
+## 2026-12-24 — roads that join up, and trains that go on to the right island
+
+Every avenue stopped a few metres short of its causeway, leaving a strip of
+sand to drive over, and the causeway was a narrower road of another grey. The
+road now runs on from the street over the sea without a break, with the same
+kerbs, gutters and centre line, and the river bridges carry them too. A few
+streets had steel girders lying across them where a junction stood too close
+to the river for a full bridge: they have a real, lower bridge now. The
+pavements go round every angled junction without gaps. A new check looks down
+on every street of three islands and fails on anything that isn't road.
+
+On lines running north, the train came out two islands away from where it
+should when it left an island, and the camera swung back across the map to
+catch up with it. It now goes straight on to the next island.
+
+---
+
 ## 2026-10-31 — two players, two wheels, one world
 
 A second steering wheel, and the child asked to play together. The game is

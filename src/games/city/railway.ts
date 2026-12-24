@@ -335,9 +335,15 @@ function segPos(seg: Segment, tau: number): { s: number; v: number } {
   return { s: last.s0 + last.len, v: CRUISE };
 }
 
-/** island of the next / previous segment along a line in travel direction */
-const stepIsland = (kind: LineKind, bx: number, by: number, k: number): [number, number] =>
-  kind === 'ns' ? [bx, by + k] : [bx + k, by];
+/** island of the next (k = 1) / previous (-1) segment along a line in its
+ * travel direction: a line running against its arc (north, west) goes on to
+ * the island north / west — stepped south / east whichever way it ran, the
+ * kid's train jumped two islands at the portal and the camera flew after it,
+ * looking back over the island it had left (R30) */
+const stepIsland = (kind: LineKind, bx: number, by: number, k: number): [number, number] => {
+  const d = k * lineDir({ kind, idx: kind === 'ns' ? bx : by });
+  return kind === 'ns' ? [bx, by + d] : [bx + d, by];
+};
 
 /** every timetable train on a segment at time t: head sigma + speed */
 function trainsOn(seg: Segment, t: number): Array<{ s: number; v: number; n: number }> {
@@ -605,7 +611,7 @@ export class Railway {
     }
     const kd = this.kid;
     if (kd && lineKey(kd.line) === lineKey(id)) {
-      const di = kind === 'ns' ? kd.by - by : kd.bx - bx;
+      const di = (kind === 'ns' ? kd.by - by : kd.bx - bx) * seg.dir; // (ahead along the line: +)
       if (Math.abs(di) <= 1) {
         const off = di === 0 ? 0 : di < 0 ? -segment(kd.bx, kd.by, kind).route.total : seg.route.total;
         const head = kd.s + off, tail = head - kd.spec.length;
@@ -656,7 +662,7 @@ export class Railway {
     }
     const kd = this.kid;
     if (kd && lineKey(kd.line) === lineKey(id)) {
-      const di = kind === 'ns' ? kd.by - by : kd.bx - bx;
+      const di = (kind === 'ns' ? kd.by - by : kd.bx - bx) * seg.dir; // (ahead along the line: +)
       if (Math.abs(di) <= 1) {
         const off = di === 0 ? 0 : di < 0 ? -segment(kd.bx, kd.by, kind).route.total : seg.route.total;
         // (from its real nose and tail — the pose point is the first car's

@@ -15,7 +15,7 @@ export const SPAN_H = 5.5;
 /** length of each ramp from the shore up to the span (m) */
 export const RAMP = 48;
 /** half-widths of the two decks (m) */
-export const ROAD_DECK_HALF = 6.5;
+export const ROAD_DECK_HALF = 7.6;
 export const RAIL_DECK_HALF = 2.6;
 /** a boat needs this much deck height above the water to pass under */
 export const BOAT_CLEAR = 3.4;

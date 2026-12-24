@@ -2,7 +2,7 @@
 // `?mode=<id>` picks one; the old `?vehicle=` links still work as aliases.
 import { VEHICLES, type VehicleConfig } from './player.js';
 
-export type ModeId = 'truck' | 'police' | 'ambulance' | 'tow' | 'garbage' | 'heliPolice' | 'heliMedical' | 'plane' | 'boat' | 'policeBoat' | 'pirate' | 'train' | 'race' | 'car';
+export type ModeId = 'truck' | 'police' | 'ambulance' | 'tow' | 'garbage' | 'heliPolice' | 'heliMedical' | 'plane' | 'boat' | 'policeBoat' | 'pirate' | 'train' | 'race' | 'car' | 'walk';
 
 /** emergency calls a mode answers (missions.ts) */
 export type CallKind = 'fire' | 'cat' | 'patient' | 'rescue' | 'breakdown' | 'trash';
@@ -55,6 +55,8 @@ export const MODES: Record<ModeId, ModeDef> = {
   race: { ...base, id: 'race', icon: '🏎️', vehicle: VEHICLES.kart, spawn: 'race' },
   // a free drive: a family car and the islands, no missions at all
   car: { ...base, id: 'car', icon: '🚗', vehicle: VEHICLES.car },
+  // the same on foot (G22): the character is ?who= (characters.ts)
+  walk: { ...base, id: 'walk', icon: '🐰', vehicle: VEHICLES.foot },
 };
 
 /** old ?vehicle= values */

@@ -14,8 +14,9 @@ import { onIslet } from './islets.js';
 import { deckAt, BOAT_CLEAR } from '../../worlds/causeway.js';
 import { inBox, type CollisionBox } from '../../worlds/cityChunk.js';
 
-/** how a vehicle moves: on the streets, hovering, flying, sailing or on rails */
-export type MoveKind = 'ground' | 'heli' | 'plane' | 'boat' | 'rail';
+/** how a vehicle moves: on the streets, hovering, flying, sailing, on rails
+ * or — a character, G22 — on foot (foot.ts has its physics) */
+export type MoveKind = 'ground' | 'heli' | 'plane' | 'boat' | 'rail' | 'foot';
 
 export interface VehicleConfig {
   /** procedural fallback model (shown until the GLB streams in) */
@@ -141,6 +142,16 @@ export const VEHICLES: Record<string, VehicleConfig> = {
     camBack: 40, camUp: 25.5, camAhead: 20, highBack: 48, highUp: 60, highAhead: 12,
     wheelbase: 9, steerMax: 0, cabF: 3.5, cabY: 3.1,
     front: 4.5, halfW: 1.6, frontR: 1.6,
+  },
+  // on foot (G22): a person or an animal (foot.ts footVehicle puts the model
+  // in) — it runs at 6.5 m/s, far quicker than anybody walks: the islands
+  // are over a kilometre wide
+  foot: {
+    make: () => new THREE.Group(), glb: '', glbLen: 0.9, kind: 'foot', fly: false,
+    accel: 10, brake: 16, maxF: 6.5, maxR: 1.8, radius: 0.45,
+    camBack: 7.5, camUp: 5.4, camAhead: 3, highBack: 8, highUp: 13, highAhead: 3,
+    wheelbase: 1, steerMax: 1, cabF: 0.5, cabY: 1.4,
+    front: 0.4, halfW: 0.45, frontR: 0.4,
   },
   // the race car: the Car Kit's F1 (race.glb, facing +z like the rest of
   // the kit), long and low — 4.4 m by 2.1 m, wheels 2.6 m apart
@@ -614,7 +625,7 @@ export function physicsStep(
 
 /** would moving from (x, z) to (nx, nz) take a road vehicle off the side of
  * the river bridge it is on (anywhere but the ramp ends)? */
-function offDeckSide(x: number, z: number, nx: number, nz: number, r: number): boolean {
+export function offDeckSide(x: number, z: number, nx: number, nz: number, r: number): boolean {
   const dk = deckAt(x, z);
   if (!dk || !dk.river || dk.kind !== 'road' || dk.y < 0.25) return false;
   const d = dk.river, c = cityAt(x, z);

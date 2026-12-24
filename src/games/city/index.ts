@@ -85,6 +85,8 @@ import { Minimap } from './minimap.js';
 import { loadTotals, saveTotals } from './state.js';
 import { LoadingScreen, nextFrame } from './loading.js';
 import { raceCar, engineOf } from '../raceCars.js';
+import { walkerNamed } from '../characters.js';
+import { footVehicle, walkStep, animateFoot, FootCamera, FootSteps } from './foot.js';
 import { lineOfSight } from './sight.js';
 import { t as tr, applyI18n, ordinal, numberLocale, type Key } from '../../i18n/index.js';
 
@@ -174,9 +176,9 @@ function pickSpawn(bx: number, by: number): { x: number; z: number; heading: num
     .sort((p, q) => p.d - q.d || p.e.id - q.e.id);
   for (const { e } of byCentre) {
     if (spots.length >= 6) break;
-    // the right-hand lane driving a -> b, mid-block
+    // the right-hand lane driving a -> b, mid-block (on foot: the pavement beside it)
     const s = 18 + sr() * (e.len - 36);
-    const p = g.sample(e, s, 3.5);
+    const p = g.sample(e, s, MODE.vehicle.kind === 'foot' ? 7.55 : 3.5);
     if (river.inWater(p.x, p.z) || rail.distTo(p.x, p.z) < 7) continue;
     if (e.crossings.some(c => Math.abs(c.s - s) < 17)) continue;
     spots.push({ x: p.x, z: p.z, heading: e.heading });
@@ -310,9 +312,14 @@ function flyingLamps(): void {
 // (the race: the car picked in the garage — ?car=, the F1 by default — on the
 // kart's physics; every car races the same, only the model differs)
 const RACE_CAR = raceCar(q.get('car'));
+// (on foot, G22: the character picked in the garage — ?who=, the rabbit by default)
+const ON_FOOT = MODE.vehicle.kind === 'foot';
+const WHO = walkerNamed(q.get('who'));
+/** nothing to do but go round the islands: no calls, no course, no score */
+const FREE = MODE.id === 'car' || ON_FOOT;
 const V = MODE.spawn === 'race'
   ? { ...MODE.vehicle, glb: `/${RACE_CAR.glb}`, glbLen: RACE_CAR.len, glbYaw: RACE_CAR.yaw }
-  : MODE.vehicle;
+  : ON_FOOT ? footVehicle(WHO) : MODE.vehicle;
 const airborne = V.kind === 'heli' || V.kind === 'plane';
 // the race starts on race island (0,0); every other mode on island (1,0)
 const START = MODE.spawn === 'race' ? { bx: 0, by: 0 } : AT ?? { bx: 1, by: 0 };
@@ -322,7 +329,7 @@ const START_OX = START.bx * CITY_PITCH, START_OZ = START.by * CITY_PITCH;
 // first thing that needs either (?noprefetch=1: built here, as before)
 // (all under the loading card: the kits ~15% of the wait, the island ~55%,
 // the streets in view the rest)
-const loading = new LoadingScreen(MODE.icon);
+const loading = new LoadingScreen(ON_FOOT ? WHO.icon : MODE.icon);
 let kitF = 0, islandF = q.get('noprefetch') === '1' ? 1 : 0;
 const bootProgress = (): void => {
   loading.set(0.15 * kitF + 0.55 * islandF,
@@ -360,6 +367,11 @@ if (V.kind === 'heli' && MODE.lightbar) player.car.userData.siren = heliSirenLam
 const crumbs = new Breadcrumbs(V.radius);
 // the boat's own crumbs, on clear water (G14)
 const seaCrumbs = new SeaCrumbs();
+// the pavements a character has stood on (G22)
+const footSteps = new FootSteps(), footCamera = new FootCamera();
+/** how long it has been standing still (s): the cars wait at a crosswalk's kerb for
+ * somebody about to cross, not for somebody who has stopped there */
+let footStill = 0;
 const BOAT_HL = (V.glbLen ?? 6.5) / 2;
 /** clear water for the kid's boat at world (x, z): no land, harbour or
  * anything standing in it, and no fleet boat there now or over the next
@@ -386,6 +398,7 @@ const guideArrow3d = new GuideArrow();
 const _topBox = new THREE.Box3();
 /** how far the player's vehicle reaches above its origin (m) */
 function vehicleTop(): number {
+  if (ON_FOOT) return player.car.userData.top as number;
   _topBox.setFromObject(player.car);
   return _topBox.isEmpty() ? 2 : Math.max(1, _topBox.max.y - player.car.position.y);
 }
@@ -398,6 +411,7 @@ const _ahead = new THREE.Vector3();
 let cabCache: { key: string; f: number; y: number } | null = null;
 function cabEye(): { f: number; y: number } {
   if (V.kind === 'rail') return { f: railway.kidNose() + 0.4, y: 3.0 };
+  if (ON_FOOT) return { f: V.cabF, y: V.cabY };
   const key = `${player.car.children.length}:${player.car.userData.top ?? 0}`;
   if (cabCache?.key === key) return cabCache;
   const c = player.car, pos = c.position.clone(), rot = c.rotation.clone();
@@ -503,7 +517,7 @@ function musicNow(night: number, inScene: boolean, dt: number): MusicId {
 }
 /** the kid's engine sound, by vehicle */
 const ENGINE: EngineKind = V.kind === 'heli' ? 'heli' : V.kind === 'plane' ? 'plane' : V.kind === 'boat' ? 'boat'
-  : V.kind === 'rail' ? 'train' : MODE.id === 'truck' || MODE.id === 'tow' || MODE.id === 'garbage' ? 'truck' : MODE.id === 'race' ? 'kart' : 'car';
+  : V.kind === 'rail' ? 'train' : ON_FOOT ? 'foot' : MODE.id === 'truck' || MODE.id === 'tow' || MODE.id === 'garbage' ? 'truck' : MODE.id === 'race' ? 'kart' : 'car';
 /** its siren's two tones */
 const SIREN_STYLE: SirenStyle = V.kind === 'heli' ? 'heli' : MODE.id === 'truck' ? 'fire' : MODE.id === 'police' || MODE.id === 'policeBoat' ? 'police' : 'ambulance';
 let seaNear = 0, seaCheck = 0, lastCount = -1;
@@ -525,6 +539,7 @@ const keyJob = (code: string): void => {
     Object.assign(player.state, { x: spawn.x, z: spawn.z, heading: spawn.heading, v: V.kind === 'plane' ? 11 : 0 });
     if (landing) { landing.reset(); player.state.alt = PLANE_ALT; }
     crumbs.clear();
+    footSteps.clear();
   }
 };
 initInput(keyJob);
@@ -815,7 +830,7 @@ const particles = new Particles(scene);
 // ---- HUD ----
 const missionEl = document.getElementById('mission')!;
 // (the free drive has nothing to score)
-if (MODE.id === 'car') missionEl.style.display = 'none';
+if (FREE) missionEl.style.display = 'none';
 // the game clock (G10): an hour hand going round a 12-hour face, a sun on
 // the face by day and the moon (in tonight's phase) by night; the face
 // darkens with the sky
@@ -864,7 +879,7 @@ const minimap = new Minimap(document.getElementById('minimap') as HTMLCanvasElem
       // (two players, G21: the other player's vehicle, on the rim pointing the way when it is off the map)
       ...(() => {
         const o = host?.other(SLOT);
-        return o && Date.now() - o.t < 4000 ? [{ x: o.x, z: o.z, icon: (MODES as Record<string, { icon: string }>)[o.mode]?.icon ?? '👥' }] : [];
+        return o && Date.now() - o.t < 4000 ? [{ x: o.x, z: o.z, icon: o.mode === 'walk' ? walkerNamed(o.car).icon : (MODES as Record<string, { icon: string }>)[o.mode]?.icon ?? '👥' }] : [];
       })(),
       ...(course?.gates ?? []).filter(g => !g.passed).map(g => ({ x: g.x, z: g.z, icon: GOAL_ICON[course!.kind] })),
       ...(st ? [{ x: st.x, z: st.z, icon: GOAL_ICON.station }] : []),
@@ -1431,7 +1446,7 @@ let buddySound: NonNullable<Parameters<typeof sound.frame>[1]['other']> | null =
 function otherRoads(): Threat[] {
   const o = host?.other(SLOT);
   if (!o || !o.fp || Date.now() - o.t > 1000) return [];
-  return [{ x: o.x, z: o.z, heading: o.h, v: o.v, halfL: o.fp.halfL, halfW: o.fp.halfW }];
+  return [{ x: o.x, z: o.z, heading: o.h, v: o.v, halfL: o.fp.halfL, halfW: o.fp.halfW, foot: o.fp.foot }];
 }
 let buddyKey = '';
 function coopFrame(dt: number, bx: number, by: number): void {
@@ -1439,8 +1454,8 @@ function coopFrame(dt: number, bx: number, by: number): void {
   const st = player.state, c = player.car;
   host.report(SLOT, {
     bx, by, x: st.x, y: c.position.y, z: st.z, h: st.heading, rx: c.rotation.x, rz: c.rotation.z, v: st.v,
-    mode: MODE.id, car: MODE.spawn === 'race' ? RACE_CAR.id : undefined, siren: sirenOn, t: Date.now(),
-    fp: V.kind === 'ground' ? { halfL: V.glbLen / 2, halfW: V.halfW } : undefined,
+    mode: MODE.id, car: MODE.spawn === 'race' ? RACE_CAR.id : ON_FOOT ? WHO.id : undefined, siren: sirenOn, t: Date.now(),
+    fp: V.kind === 'ground' || ON_FOOT ? { halfL: V.glbLen / 2, halfW: V.halfW, foot: ON_FOOT ? { still: footStill } : undefined } : undefined,
   });
   const o = host.other(SLOT);
   const m = o ? (MODES as Record<string, typeof MODE>)[o.mode] : undefined;
@@ -1448,8 +1463,8 @@ function coopFrame(dt: number, bx: number, by: number): void {
   const key = `${o.mode}|${o.car ?? ''}`;
   if (key !== buddyKey || !buddy) {
     if (buddy) scene.remove(buddy.car);
-    const rc = o.car ? raceCar(o.car) : null;
-    const BV = m.spawn === 'race' && rc ? { ...m.vehicle, glb: `/${rc.glb}`, glbLen: rc.len, glbYaw: rc.yaw } : m.vehicle;
+    const rc = m.spawn === 'race' && o.car ? raceCar(o.car) : null;
+    const BV = m.spawn === 'race' && rc ? { ...m.vehicle, glb: `/${rc.glb}`, glbLen: rc.len, glbYaw: rc.yaw } : m.id === 'walk' ? footVehicle(walkerNamed(o.car)) : m.vehicle;
     buddy = createPlayer(BV, o.x, o.z, o.h);
     // (a helicopter's siren lamps are part of it, G3; a car's come with its model)
     if (BV.kind === 'heli' && m.lightbar) buddy.car.userData.siren = heliSirenLamps(buddy.car, !!m.searchlight);
@@ -1471,13 +1486,14 @@ function coopFrame(dt: number, bx: number, by: number): void {
   } else if (k === 'ground') {
     for (const w of buddy.wheels) (w as THREE.Object3D).rotation.x += (o.v * dt) / 0.42;
   }
+  if (k === 'foot') animateFoot(bc, o.v, dt);
   // how it sounds from here: its engine (a race car its own recording) and siren
   const bk = buddy.V.kind;
   buddySound = {
     x: o.x, z: o.z, speed: Math.min(1, Math.abs(o.v) / buddy.V.maxF), siren: !!o.siren,
-    kind: bk === 'heli' ? 'heli' : bk === 'plane' ? 'plane' : bk === 'boat' ? 'boat' : bk === 'rail' ? 'train'
+    kind: bk === 'heli' ? 'heli' : bk === 'plane' ? 'plane' : bk === 'boat' ? 'boat' : bk === 'rail' ? 'train' : bk === 'foot' ? 'foot'
       : m.id === 'truck' || m.id === 'tow' || m.id === 'garbage' ? 'truck' : m.id === 'race' ? 'kart' : 'car',
-    rec: m.id === 'race' && o.car ? engineOf(raceCar(o.car)) : undefined,
+    rec: m.id === 'race' && o.car ? engineOf(raceCar(o.car)) : bk === 'foot' ? 'footsteps' : undefined,
     sirenStyle: bk === 'heli' ? 'heli' : m.id === 'truck' ? 'fire' : m.id === 'police' || m.id === 'policeBoat' ? 'police' : 'ambulance',
   };
   // its siren, flashing on the same beat as ours (the game clock is shared)
@@ -1589,7 +1605,7 @@ const tick = (): void => {
     const kidGas = input.gas > 0.05;
     if (!race?.frozen && AUTO && mode === 'drive' && player.crashT <= 0 && !(landing && landing.phase !== 'fly')) Object.assign(input, autoInput(input, st, V.maxF, race ? { pace: 'go' } : autoGoal));
     if (streetAssist && !race && mode === 'drive' && player.crashT <= 0) streetAssist.update(dt, st, input.steer);
-    const trainBoxes = V.kind === 'ground' ? railway.unitBoxes(st.x, st.z) : [];
+    const trainBoxes = V.kind === 'ground' || ON_FOOT ? railway.unitBoxes(st.x, st.z) : [];
     const boxes = chunks.boxesNear(st.x, st.z).concat(scenery.boxesNear(), transit.boxesNear(), trainBoxes);
     const wasCrashing = player.crashT > 0;
     // a train running into the kid's standing vehicle is a bump too: flash,
@@ -1597,7 +1613,7 @@ const tick = (): void => {
     if (!wasCrashing && trainBoxes.some(b => inBox(b, st.x, st.z, V.radius))) {
       startCrash(player);
       sound.event('crash'); narrator.say('oops');
-      Object.assign(player.crash, crumbs.pickResume(st.x, st.z, st.heading, boxes, spawn, trafficFree));
+      Object.assign(player.crash, (ON_FOOT ? footSteps.back(st.x, st.z, boxes, V.radius) : null) ?? crumbs.pickResume(st.x, st.z, st.heading, boxes, spawn, trafficFree));
     }
     // the plane and the runways (R41): pointed down one it comes down a glide
     // the kid still flies (the landing only sets the height to hold); on the
@@ -1611,7 +1627,13 @@ const tick = (): void => {
     const ring = onGround ? null : course?.aim(st.x, st.z, st.heading);
     const cruise = ring ? ring.y - 2 : PLANE_ALT;
     const glide = landing && mode === 'drive' && !onGround ? landing.fly(dt, st, runwaysNear(st.x, st.z), kidGas, cruise, input.steer, landEv) : null;
-    const step = onGround || landing?.phase === 'roll' ? { crashed: false } : physicsStep(player, input, dt, boxes, glide ?? cruise);
+    // (on foot nothing touched is a bump: it slides along, G22)
+    if (ON_FOOT) {
+      walkStep(player, input, dt, boxes);
+      footStill = Math.abs(st.v) > 0.3 ? 0 : footStill + dt;
+      if (player.crashT <= 0) footSteps.record(dt, st.x, st.z, st.heading);
+    }
+    const step = ON_FOOT || onGround || landing?.phase === 'roll' ? { crashed: false } : physicsStep(player, input, dt, boxes, glide ?? cruise);
     if (step.crashed) {
       sound.event('crash'); narrator.say('oops');
       toast = '';
@@ -1825,7 +1847,7 @@ const tick = (): void => {
 
   // road vehicles ride the causeway decks up over the raised span
   let deckPitch = 0;
-  if (V.kind === 'ground') {
+  if (V.kind === 'ground' || ON_FOOT) {
     const dk = deckAt(st.x, st.z);
     st.alt = dk && dk.kind === 'road' ? dk.y : 0;
     if (dk && dk.kind === 'road') {
@@ -1864,6 +1886,10 @@ const tick = (): void => {
     // pitch up on the plane at speed, rock with the swell
     player.car.rotation.x = -Math.min(0.12, Math.abs(st.v) * 0.008) + Math.sin(elapsed * 1.7) * 0.03;
     player.car.rotation.z = -input.steer * 0.08 * Math.min(1, Math.abs(st.v) / 8) + Math.sin(elapsed * 1.3) * 0.03;
+  } else if (ON_FOOT) {
+    // (a character stays upright on a ramp, leaning a little into its run)
+    player.car.rotation.x = Math.max(0, st.v / V.maxF) * 0.06;
+    animateFoot(player.car, st.v, dt);
   } else {
     player.car.rotation.x = deckPitch;
     player.car.rotation.z = -input.steer * Math.min(Math.abs(st.v) / 16, 1) * 0.04;
@@ -1899,6 +1925,10 @@ const tick = (): void => {
     camera.lookAt(st.x + fwd.x * V.camAhead, flyY + 1.3, st.z + fwd.z * V.camAhead);
   }
   camera.position.y = Math.max(camera.position.y, 1.2);
+  if (ON_FOOT && camMode !== 'cab') {
+    const high = camMode === 'high';
+    footCamera.update(camera, st.x, flyY, st.z, st.heading, high ? V.highBack : V.camBack, high ? V.highUp : V.camUp, high ? V.highAhead : V.camAhead, chunks.boxesNear(st.x, st.z), dt);
+  }
   // (a browser without the reversed depth buffer — stage.ts — keeps the depth
   // precision by pushing the near plane out to 0.5 m, 5× as precise, except
   // from the cab where the eye is inside the vehicle)
@@ -1930,8 +1960,8 @@ const tick = (): void => {
   // from vehicles on the ground)
   // (the sea's boats are drawn only near the player, G14)
   setFleetViewer({ x: st.x, z: st.z });
-  islands.update(dt, elapsed, player.car.position, V.kind === 'ground'
-    ? { x: st.x, z: st.z, heading: st.heading, v: st.v, halfL: V.glbLen / 2, halfW: V.halfW }
+  islands.update(dt, elapsed, player.car.position, V.kind === 'ground' || ON_FOOT
+    ? { x: st.x, z: st.z, heading: st.heading, v: st.v, halfL: V.glbLen / 2, halfW: V.halfW, foot: ON_FOOT ? { still: footStill } : undefined }
     : null, robbers.map(r => r.chaser()).filter((c): c is NonNullable<typeof c> => !!c), otherRoads());
   // nobody drives through anybody (G8): running into one of the island's
   // cars is a bump (G1) — the flash, the oops, and back on a clear lane;
@@ -1957,6 +1987,11 @@ const tick = (): void => {
       else st.v *= 1 - Math.min(0.5, dt * 3);
     }
   }
+  // (on foot: a car it is up against only parts from it)
+  if (ON_FOOT && player.crashT <= 0) {
+    const push = islands.bump(st.x, st.z, V.radius);
+    if (push) { st.x += push.dx; st.z += push.dz; player.car.position.x = st.x; player.car.position.z = st.z; }
+  }
   railway.update(dt, elapsed, st.x, st.z);
   boarding.update(dt, elapsed, railway, curCity.bx, curCity.by);
   transit.update(dt, elapsed, railway);
@@ -1964,7 +1999,7 @@ const tick = (): void => {
   scenery.update(elapsed, day.night);
   landmarkLayer.update(day.night, st.x, st.z);
   patrol?.update(dt, elapsed, st.x, st.z);
-  if (V.kind === 'ground' && st.alt < 0.3 && river.inWater(st.x - curCity.ox, st.z - curCity.oz)) {
+  if ((V.kind === 'ground' || ON_FOOT) && st.alt < 0.3 && river.inWater(st.x - curCity.ox, st.z - curCity.oz)) {
     st.v *= 1 - Math.min(0.5, dt * 1.6);
     splashTimer -= dt;
     if (Math.abs(st.v) > 1.5 && splashTimer <= 0) {
@@ -1975,7 +2010,7 @@ const tick = (): void => {
   }
 
   // ambient life
-  particles.updateDrift(dt, mode === 'drive', st.v, input.steer, player.car);
+  particles.updateDrift(dt, mode === 'drive' && !ON_FOOT, st.v, input.steer, player.car);
   particles.update(dt);
   chunks.updateLights(elapsed, st.x, st.z);
   minimap.update(st.x, st.z, st.heading);
@@ -2270,8 +2305,8 @@ const tick = (): void => {
     promptText.textContent = nd < reach ? tr(heliMode ? 'call.hover' : 'call.stop')
       : tr(`call.${heliMode ? 'fly' : 'drive'}.${near.type}` as Key);
     if (nd < reach && stopped) openCall(near);
-  } else if (MODE.id === 'car') {
-    // the free drive: no calls, no arrow, just the islands
+  } else if (FREE) {
+    // the free drive, or a walk: no calls, no arrow, just the islands
     guideEl.style.opacity = '0';
     promptEl.style.display = 'none';
   } else {
@@ -2323,7 +2358,7 @@ const tick = (): void => {
     crossing: view.scene ? null : transit.nearestWarning(st.x, st.z, railway),
     // (the race: the kid's car sounds like itself, and so does each rival)
     // (the pirate ship creaks: timber, ropes and the waves on its hull, G15)
-    engineRec: MODE.id === 'race' ? engineOf(RACE_CAR) : MODE.pirate ? 'ship-creak' : undefined,
+    engineRec: MODE.id === 'race' ? engineOf(RACE_CAR) : MODE.pirate ? 'ship-creak' : ON_FOOT ? 'footsteps' : undefined,
     other: buddySound ?? undefined,
     // (only the three rivals nearest the kid are heard: seven engines at once
     // on the grid were a roar — the rest are sent far off, silent)

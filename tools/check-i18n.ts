@@ -104,7 +104,7 @@ for (const f of scripts) {
     if (!m) { fails.push(`registry: '${g.id}' is not a play mode`); continue; }
     if (g.controls.siren !== m.lightbar) fails.push(`registry: '${g.id}' lists the siren key ${g.controls.siren ? 'but has no siren' : 'but leaves it out'}`);
     if ((g.controls.drive === 'train') !== (m.vehicle.kind === 'rail')) fails.push(`registry: '${g.id}' drive '${g.controls.drive}' doesn't match its vehicle (${m.vehicle.kind})`);
-    const kinds: Record<string, string> = { heli: 'heli', plane: 'plane', boat: 'boat', train: 'rail', road: 'ground', race: 'ground' };
+    const kinds: Record<string, string> = { heli: 'heli', plane: 'plane', boat: 'boat', train: 'rail', road: 'ground', race: 'ground', foot: 'foot' };
     if (kinds[g.controls.drive] !== m.vehicle.kind) fails.push(`registry: '${g.id}' drive '${g.controls.drive}' but its vehicle moves as '${m.vehicle.kind}'`);
   }
 }

@@ -10,9 +10,10 @@ import { t, getLang, speechVoice, type Key } from './index.js';
 import { volume, onVolume } from '../engine/settings.js';
 import { EN } from './en.js';
 import { RACE_CARS } from '../games/raceCars.js';
+import { WALKERS } from '../games/characters.js';
 
 /** the garage's play modes (registry.ts), whose names it says */
-export const SPOKEN_MODES = ['truck', 'police', 'ambulance', 'tow', 'garbage', 'heliMedical', 'heliPolice', 'plane', 'boat', 'policeBoat', 'pirate', 'train', 'race', 'car'] as const;
+export const SPOKEN_MODES = ['truck', 'police', 'ambulance', 'tow', 'garbage', 'heliMedical', 'heliPolice', 'plane', 'boat', 'policeBoat', 'pirate', 'train', 'race', 'car', 'walk'] as const;
 
 /** every spoken line: clip id → its text in the current language */
 export function voiceLines(): Record<string, string> {
@@ -29,6 +30,13 @@ export function voiceLines(): Record<string, string> {
     const title = t(`car.${c.id}` as Key);
     out[`car-${c.id}`] = title;
     out[`gocar-${c.id}`] = t('garage.letsGo', { title });
+  }
+  // the characters' carousel (G22)
+  out['pick-who'] = t('who.blurb');
+  for (const c of WALKERS) {
+    const title = t(`who.${c.id}` as Key);
+    out[`who-${c.id}`] = title;
+    out[`gowho-${c.id}`] = t('garage.letsGo', { title });
   }
   // the narrator's lines in the game (say.start.truck -> say-start-truck)
   for (const k of Object.keys(EN) as Key[]) {

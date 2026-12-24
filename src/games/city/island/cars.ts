@@ -46,6 +46,9 @@ export const TRAFFIC_MODELS: TrafficModel[] = [
 const FALLBACK_COLORS = [0xfaf7ef, 0xd9dde2, 0x7fb2d9, 0xe25c5c];
 /** cars nearer than this light their lamps at night (m) */
 const LAMP_R = 150;
+/** the kid on foot this near a crosswalk's middle, across the street (m), is
+ * at its kerb (the carriageway's edge is at 7) */
+const KERB_WAIT = 9;
 /** cars farther than this from the player aren't drawn (the fog is ~260 m) */
 let DRAW_R = 190;
 /** draw the cars over a shorter distance (× 190 m: the graphics quality, G13) */
@@ -340,6 +343,20 @@ export class IslandCars {
     const busyX = new Set<number>(), onX = new Set<number>();
     if (walkers) for (const w of walkers) {
       if (w.xing !== undefined && w.xing >= 0) { busyX.add(w.xing); if (w.xingOn) onX.add(w.xing); }
+    }
+    // (the kid on foot, G22: the cars stop for them there too — coming up to
+    // the kerb or out on the stripes; standing about at the kerb for long
+    // isn't waiting to cross, and mustn't hold the street up for good)
+    for (const R of roads) {
+      if (!R.foot) continue;
+      const lx = R.x - this.ox, lz = R.z - this.oz;
+      for (const cw of cws.list) {
+        const dx = lx - cw.x, dz = lz - cw.z;
+        const along = Math.abs(dx * cw.lx + dz * cw.lz), lat = Math.abs(dx * -cw.lz + dz * cw.lx);
+        if (along > (cw.far - cw.near) / 2 + 0.6 || lat > KERB_WAIT) continue;
+        if (lat < 7.2) { busyX.add(cw.id); onX.add(cw.id); }
+        else if (R.foot.still < 12) busyX.add(cw.id);
+      }
     }
     // ---- who is where ----
     type Slot = { s: number; car: Car };

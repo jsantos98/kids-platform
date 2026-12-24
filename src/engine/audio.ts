@@ -16,7 +16,7 @@ import { SFX, type SfxId } from './sfxList.js';
 import { MUSIC, trackFile, type MusicId } from './musicList.js';
 import { volume, onVolume } from './settings.js';
 
-export type EngineKind = 'car' | 'truck' | 'kart' | 'heli' | 'plane' | 'boat' | 'train';
+export type EngineKind = 'car' | 'truck' | 'kart' | 'heli' | 'plane' | 'boat' | 'train' | 'foot';
 export type SirenStyle = 'fire' | 'ambulance' | 'police' | 'heli';
 
 const MUTE_KEY = 'game.mute', MUSIC_KEY = 'game.music';
@@ -65,6 +65,8 @@ const ENGINE_REC: Record<EngineKind, { rate: number; up: number; g0: number; g1:
   plane: { rate: 0.9, up: 0.35, g0: 0.5, g1: 0.75 },
   boat: { rate: 0.85, up: 0.6, g0: 0.3, g1: 0.75 },
   train: { rate: 0.7, up: 0.55, g0: 0.0, g1: 0.8 },
+  // (on foot, G22: its steps — the `footsteps` recording, silent standing)
+  foot: { rate: 0.7, up: 0.35, g0: 0.0, g1: 0.8 },
 };
 /** how often a level crossing's bell strikes (s) */
 const CROSSING_PACE = 0.55;
@@ -427,6 +429,8 @@ export class GameAudio {
       lv.gain.gain.setTargetAtTime(e.g0 + (e.g1 - e.g0) * sp, ac.currentTime, 0.15);
       return;
     }
+    // (steps have no synthesized stand-in)
+    if (kind === 'foot') return;
     let v = this.engines.get(kind);
     if (!v) { v = this.makeEngine(kind); this.engines.set(kind, v); }
     v.set(Math.max(0, Math.min(1, speed)), Math.max(0, Math.min(1, gas)), ac.currentTime);
@@ -561,7 +565,7 @@ export class GameAudio {
       }
       const e = ENGINE_REC[r.kind ?? 'kart'];
       v.src.playbackRate.setTargetAtTime(e.rate + e.up * Math.max(0, Math.min(1, r.speed)), t, 0.12);
-      v.gain.gain.setTargetAtTime(0.55 / (1 + r.dist / 14), t, 0.1);
+      v.gain.gain.setTargetAtTime((r.kind === 'foot' ? Math.min(1, r.speed * 2) : 1) * 0.55 / (1 + r.dist / 14), t, 0.1);
       v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.pan)), t, 0.1);
     });
     for (let i = list.length; i < this.rivalVoices.length; i++) this.rivalVoices[i]?.gain.gain.setTargetAtTime(0, t, 0.2);

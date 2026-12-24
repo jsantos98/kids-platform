@@ -9,13 +9,13 @@ export interface CoopPos {
   /** heading, then pitch and roll of the vehicle, and its signed speed */
   h: number; rx: number; rz: number; v: number;
   mode: string;
-  /** the race car's id in the race */
+  /** the race car's id in the race, the character's on foot (G22) */
   car?: string;
   /** its siren is on */
   siren?: boolean;
   /** a road vehicle's footprint (half length, half width): the island's cars and
    * people keep clear of it; flying or sailing: none */
-  fp?: { halfL: number; halfW: number };
+  fp?: { halfL: number; halfW: number; foot?: { still: number } };
   /** Date.now() of the report */
   t: number;
 }

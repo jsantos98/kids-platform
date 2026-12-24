@@ -56,6 +56,7 @@ and carries on from a spot just behind.
 | 🚆 Train | Drive the train and stop at the platform. In the station scene, turn the wheel to open the doors and the passengers get off and on; when everyone is aboard, turn it back to close them and drive on. Roll past the platform and the people waiting are cross |
 | 🏎️ Kart race | Pick a race car (an F1, a kart, a monster truck…), then three laps against seven rival cars on a race island, starting last on the grid |
 | 🚗 Car | Just drive: no missions, no arrow, wherever you like round the islands |
+| 🐰 Walk | Be a rabbit, a cat, a panda… or one of twelve people, and walk wherever you like; the cars stop at the crosswalks |
 
 | | |
 |---|---|
@@ -68,6 +69,7 @@ and carries on from a spot just behind.
 | ![The plane coming down onto an airport's runway](docs/screenshots/plane-landing.jpg) | ![Rolling out on the runway past the control tower](docs/screenshots/plane-runway.jpg) |
 | ![An airport on its own island, with its causeway](docs/screenshots/airport.jpg) | ![The race grid: eight cars, the child last](docs/screenshots/race-grid.jpg) |
 | ![The free-drive car in the city](docs/screenshots/car.jpg) | ![The garage's auto speed setting](docs/screenshots/auto-speed.jpg) |
+| ![The rabbit crossing at a zebra while a car waits](docs/screenshots/walk.jpg) | ![Choosing a character in the garage](docs/screenshots/walk-garage.jpg) |
 
 Reaching a call opens its **mission scene** — a street built from the same
 kits as the city, with the very house, car or tree the call showed on fire,

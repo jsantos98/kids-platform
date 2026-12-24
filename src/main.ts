@@ -8,7 +8,8 @@
 // Choosing another sends the one there off the way the cards move and
 // brings the new one in from the other side, with its own sound. Keys and
 // the mouse work too. Choosing the race opens a second row of cards, the
-// same way: the race car (raceCars.ts), with a "back" card first.
+// same way: the race car (raceCars.ts), with a "back" card first; choosing
+// the walk, the character to be (characters.ts, G22).
 import * as THREE from 'three';
 import { createStage, mat } from './engine/stage.js';
 import { spawnVehicle, loadGLB, wheelNodes } from './engine/assets.js';
@@ -16,6 +17,9 @@ import { makeHelicopter, makePlane, makeTree, makeConifer, makeCloud } from './k
 import { rng } from './engine/rng.js';
 import { GAMES, type GameEntry } from './games/registry.js';
 import { RACE_CARS, DEFAULT_CAR, engineOf, type RaceCar } from './games/raceCars.js';
+import { WALKERS, DEFAULT_WALKER, walkerNamed, rigOf, type Character } from './games/characters.js';
+import type { Rig } from './engine/rig.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { keysHtml } from './games/keys.js';
 import { loadTotals } from './games/city/state.js';
 import { t as tr, applyI18n, getLang, setLang, LANGS, type Key } from './i18n/index.js';
@@ -30,14 +34,15 @@ applyI18n('garage.pageTitle');
 preloadVoice();
 
 const PICK_KEY = 'garage.pick';
-const CAR_KEY = 'garage.car';
+const CAR_KEY = 'garage.car', WHO_KEY = 'garage.who';
 const store = {
   get: (k: string): string => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } },
   set: (k: string, v: string): void => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-// ---- what the cards show: the play modes, or the race cars ----
-type StageKind = 'road' | 'track' | 'rail' | 'canal' | 'helipad' | 'runway';
+// ---- what the cards show: the play modes, the race cars or the characters ----
+type Row = 'modes' | 'cars' | 'who';
+type StageKind = 'plaza' | 'road' | 'track' | 'rail' | 'canal' | 'helipad' | 'runway';
 interface Item {
   /** the list's own id ('back' for the way back) */
   id: string;
@@ -56,13 +61,14 @@ interface Item {
   sound: { id: SfxId; secs: number; gain: number; bus: 'engine' | 'sfx' } | null;
 }
 const STAGE: Record<string, StageKind> = {
-  truck: 'road', police: 'road', ambulance: 'road', tow: 'road', garbage: 'road', heliMedical: 'helipad', heliPolice: 'helipad',
+  walk: 'plaza', truck: 'road', police: 'road', ambulance: 'road', tow: 'road', garbage: 'road', heliMedical: 'helipad', heliPolice: 'helipad',
   plane: 'runway', boat: 'canal', policeBoat: 'canal', pirate: 'canal', train: 'rail', race: 'track',
 };
 const SOUND: Record<string, Item['sound']> = {
   truck: { id: 'siren-fire', secs: 1.1, gain: 0.35, bus: 'sfx' },
   police: { id: 'siren-police', secs: 1.1, gain: 0.35, bus: 'sfx' },
   ambulance: { id: 'siren-ambulance', secs: 1.1, gain: 0.35, bus: 'sfx' },
+  walk: { id: 'footsteps', secs: 1.2, gain: 0.6, bus: 'sfx' },
   tow: { id: 'engine-truck', secs: 1.4, gain: 0.8, bus: 'engine' },
   garbage: { id: 'engine-truck', secs: 1.4, gain: 0.8, bus: 'engine' },
   heliMedical: { id: 'engine-heli', secs: 1.4, gain: 0.8, bus: 'engine' },
@@ -74,7 +80,7 @@ const SOUND: Record<string, Item['sound']> = {
   train: { id: 'train-horn', secs: 1.4, gain: 0.45, bus: 'sfx' },
   race: { id: 'race-f1', secs: 1.2, gain: 0.7, bus: 'engine' },
 };
-const RACE = GAMES.find(g => g.id === 'race')!;
+const RACE = GAMES.find(g => g.id === 'race')!, WALK = GAMES.find(g => g.id === 'walk')!;
 const modeItems: Item[] = GAMES.map(g => ({
   id: g.id, get title() { return g.title; }, get blurb() { return g.blurb; }, color: g.color, icon: g.icon,
   model: g.model, sayId: `mode-${g.id}`, goId: `go-${g.id}`, stage: STAGE[g.id] ?? 'road', sound: SOUND[g.id] ?? null,
@@ -89,7 +95,22 @@ const carItems: Item[] = [
   })),
 ];
 
-let stage: 'modes' | 'cars' = 'modes';
+const whoItems: Item[] = [
+  { ...carItems[0], get title() { return tr('cars.back'); }, get blurb() { return tr('cars.backBlurb'); }, stage: 'plaza' },
+  ...WALKERS.map((c: Character): Item => ({
+    id: c.id, get title() { return tr(`who.${c.id}` as Key); }, get blurb() { return tr('who.blurb'); }, color: c.color,
+    icon: c.icon, model: { who: c.id, len: c.height }, sayId: `who-${c.id}`, goId: `gowho-${c.id}`,
+    stage: 'plaza', sound: SOUND.walk,
+  })),
+];
+/** a second row: its cards, the mode it belongs to, the parameter its choice
+ * goes to the game in, where the last choice is kept and its first line */
+const ROWS = {
+  cars: { items: carItems, mode: RACE, param: 'car', key: CAR_KEY, first: DEFAULT_CAR, say: 'pick-car' },
+  who: { items: whoItems, mode: WALK, param: 'who', key: WHO_KEY, first: DEFAULT_WALKER, say: 'pick-who' },
+};
+
+let stage: Row = 'modes';
 let list = modeItems;
 let sel = Math.max(0, modeItems.findIndex(g => g.id === store.get(PICK_KEY)));
 
@@ -216,6 +237,19 @@ function buildStage(kind: StageKind): THREE.Group {
     for (const sd of [-1, 1]) box(52, 0.5, 0.8, 0xc9c2b2, 0, 0.18, sd * 4.4);
     for (let k = 0; k < 6; k++) box(1.2, 0.12, 0.5, 0xa9805a, 6 + k * 0.55, 0.32, 3.2);
     for (const x of [6.1, 8.9]) box(0.2, 1, 0.2, 0x83624a, x, 0, 3.3);
+  } else if (kind === 'plaza') {
+    // a little paved square to stand on, with a ring of flowers
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.5, 0.14, 40), mat(0xd9d3c4));
+    pad.position.y = 0.07;
+    pad.receiveShadow = true;
+    g.add(pad);
+    for (let k = 0; k < 22; k++) {
+      const a = (k / 22) * Math.PI * 2, d = 4 + (k % 3) * 0.35;
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), mat([0xec8fb8, 0xf6c952, 0xfaf7ef, 0x9c7ee0][k % 4]));
+      f.position.set(Math.cos(a) * d, 0.16, Math.sin(a) * d);
+      f.castShadow = true;
+      g.add(f);
+    }
   } else if (kind === 'helipad') {
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(6, 6.2, 0.18, 48), mat(0x4a5058));
     pad.position.y = 0.09;
@@ -251,7 +285,21 @@ function fit(g: THREE.Object3D, len: number): THREE.Group {
   w.add(g);
   return w;
 }
+/** the characters' animators, by their model (not in its userData: a clone
+ * copies that as JSON, for the card's picture) */
+const rigs = new WeakMap<THREE.Object3D, Rig>();
 function makeModel(m: NonNullable<Item['model']>): Promise<THREE.Group> {
+  // (a character: animated, there once its model has loaded)
+  if (m.who) {
+    const rig = rigOf(walkerNamed(m.who));
+    return new Promise(done => rig.onLoad(() => {
+      rig.play('idle');
+      rig.update(0.3);
+      rig.root.updateMatrixWorld(true);
+      rigs.set(rig.root, rig);
+      done(rig.root);
+    }));
+  }
   if (m.glb) return spawnVehicle(m.glb, { len: m.len, yaw: m.yaw ?? 0 });
   const g = m.make === 'plane' ? makePlane()
     : makeHelicopter(m.make === 'heliPolice' ? { body: 0x5a7fb5, band: 0xfaf7ef } : { body: 0xfaf7ef, band: 0xe25c5c });
@@ -259,7 +307,7 @@ function makeModel(m: NonNullable<Item['model']>): Promise<THREE.Group> {
 }
 const flies = (it: Item): boolean => it.model?.make !== undefined && it.model.make !== 'plane';
 /** how high it stands over the island: its stage's surface, a helicopter's hover */
-const BASE: Record<StageKind, number> = { road: 0.12, track: 0.1, rail: 0.32, canal: 0.18, helipad: 0.2, runway: 0.12 };
+const BASE: Record<StageKind, number> = { plaza: 0.14, road: 0.12, track: 0.1, rail: 0.32, canal: 0.18, helipad: 0.2, runway: 0.12 };
 const hoverOf = (it: Item): number => BASE[it.stage] + (flies(it) ? 2.2 : 0);
 
 /** a model on show: where it is in its coming and going */
@@ -279,7 +327,7 @@ interface Shown {
 const models = new Map<string, Shown>();
 const loading = new Set<string>();
 const keyOf = (it: Item, st = stage): string => `${st}:${it.id}`;
-function loadModels(items: Item[], stageName: 'modes' | 'cars'): void {
+function loadModels(items: Item[], stageName: Row): void {
   for (const it of items) {
     const k = keyOf(it, stageName);
     if (!it.model || models.has(k) || loading.has(k)) continue;
@@ -327,7 +375,8 @@ function thumbnail(key: string, model: THREE.Group): void {
       thumbS.add(sun);
       thumbC = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
     }
-    const g = model.clone(true);
+    // (a character is skinned to its bones: a plain clone would follow the original's)
+    const g = rigs.has(model) ? cloneSkinned(model) : model.clone(true);
     g.visible = true;
     g.position.set(0, 0, 0);
     g.rotation.set(0, -0.7, 0);
@@ -417,11 +466,11 @@ const keysEl = document.getElementById('keys')!;
 /** the keys the chosen vehicle answers to in the game (any race car: the
  * race's), and auto speed's note when it's on */
 function showKeys(): void {
-  keysEl.innerHTML = keysHtml(stage === 'modes' ? GAMES[sel] : RACE);
+  keysEl.innerHTML = keysHtml(stage === 'modes' ? GAMES[sel] : ROWS[stage].mode);
 }
 function showName(): void {
   const e = list[sel];
-  nameT.textContent = stage === 'modes' ? `${e.icon} ${e.title}` : e.id === 'back' ? `↩ ${e.title}` : e.title;
+  nameT.textContent = stage !== 'cars' && e.id !== 'back' ? `${e.icon} ${e.title}` : e.id === 'back' ? `↩ ${e.title}` : e.title;
   nameB.textContent = e.blurb;
   showKeys();
   // (restart the pop)
@@ -459,30 +508,31 @@ function choose(i: number): void {
   sel = to;
   popOwed = true;
   if (stage === 'modes') store.set(PICK_KEY, list[sel].id);
-  else if (list[sel].id !== 'back') store.set(CAR_KEY, list[sel].id);
+  else if (list[sel].id !== 'back') store.set(ROWS[stage].key, list[sel].id);
   swapTo(list[sel], Math.sign(d));
   showName();
   say(list[sel].sayId);
 }
-/** show a row of cards: the modes, or the race cars (the car picked last time first) */
-function enter(next: 'modes' | 'cars'): void {
+/** show a row of cards: the modes, the race cars or the characters (the one picked last time first) */
+function enter(next: Row): void {
   const leaving = current;
+  const from = stage === 'modes' ? 'race' : ROWS[stage].mode.id;
   stage = next;
-  list = next === 'modes' ? modeItems : carItems;
+  list = next === 'modes' ? modeItems : ROWS[next].items;
   sel = next === 'modes'
-    ? Math.max(0, modeItems.findIndex(g => g.id === 'race'))
-    : Math.max(1, carItems.findIndex(c => c.id === (store.get(CAR_KEY) || DEFAULT_CAR)));
+    ? Math.max(0, modeItems.findIndex(g => g.id === from))
+    : Math.max(1, list.findIndex(c => c.id === (store.get(ROWS[next].key) || ROWS[next].first)));
   pos = target = sel;
   vel = 0;
   lastTick = sel;
-  if (next === 'cars') loadModels(carItems, 'cars');
+  if (next !== 'modes') loadModels(ROWS[next].items, next);
   buildCards();
   showName();
   current = leaving;
   swapTo(list[sel], 1);
   // (the wheel is re-armed: the press that got here doesn't also choose)
   ready = false;
-  say(next === 'cars' ? 'pick-car' : list[sel].sayId);
+  say(next === 'modes' ? list[sel].sayId : ROWS[next].say);
 }
 addEventListener('resize', () => { placeCards(clock0); placeHelp(); measureBand(); });
 /** the wheel hint beside the title where it fits, else below it */
@@ -647,16 +697,17 @@ let going = false;
 function go(): void {
   if (going || settingsOpen) return;
   const e = list[sel];
-  // the race: first its car; the way back from the cars: the modes again
+  // the race: first its car, the walk: first the character; the way back: the modes again
   if (stage === 'modes' && e.id === 'race') { enter('cars'); return; }
-  if (stage === 'cars' && e.id === 'back') { enter('modes'); return; }
+  if (stage === 'modes' && e.id === 'walk') { enter('who'); return; }
+  if (stage !== 'modes' && e.id === 'back') { enter('modes'); return; }
   going = true;
   const said = say(e.goId);
   if (e.sound) music.blip(e.sound.id, 1.6, e.sound.gain, e.sound.bus);
   const wipe = document.getElementById('wipe')!;
   wipe.textContent = stage === 'cars' ? '🏁' : e.icon;
   wipe.classList.add('on');
-  const url = stage === 'cars' ? `${RACE.url}&car=${e.id}` : GAMES[sel].url;
+  const url = stage === 'modes' ? GAMES[sel].url : `${ROWS[stage].mode.url}&${ROWS[stage].param}=${e.id}`;
   // (off to the game once the wipe is in and the line has been said — 5 s at most;
   // the longest line, Cori's English one; Benedita's are ≤2.2 s)
   const wiped = new Promise(r => setTimeout(r, 650));
@@ -673,7 +724,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyO') { openSettings(!settingsOpen); return; }
   if (settingsOpen) { if (e.code === 'Escape') openSettings(false); return; }
   if (e.code === 'KeyL') pickLang(getLang() === 'pt' ? 'en' : 'pt');
-  else if ((e.code === 'Escape' || e.code === 'Backspace') && stage === 'cars') enter('modes');
+  else if ((e.code === 'Escape' || e.code === 'Backspace') && stage !== 'modes') enter('modes');
   else if (e.code === 'ArrowLeft' || e.code === 'KeyA') choose(sel - 1);
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') choose(sel + 1);
   else if (['Enter', 'Space', 'ArrowUp', 'KeyW', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); go(); }
@@ -714,7 +765,7 @@ showName();
 // the wheel's buttons with a job (wheel.html): back, and the music; going is
 // pollWheel's (it also waits until the wheel has been seen at rest)
 watchWheelActions(a => {
-  if (a === 'back') { if (settingsOpen) openSettings(false); else if (stage === 'cars') enter('modes'); }
+  if (a === 'back') { if (settingsOpen) openSettings(false); else if (stage !== 'modes') enter('modes'); }
   else if (a === 'muteMusic') langBox.querySelector<HTMLButtonElement>('button.music')?.click();
 });
 
@@ -741,7 +792,11 @@ function move(m: Shown, dt: number): void {
     yaw = travel;
     if (k >= 1) { m.phase = 'show'; m.spin = travel; if (m.item.sound) music.blip(m.item.sound.id, m.item.sound.secs, m.item.sound.gain, m.item.sound.bus); }
   } else if (m.phase === 'show') {
-    m.spin += dt * 0.45;
+    if (rigs.has(m.g)) {
+      // (a character turns to look at the kid, swaying a little from side to side)
+      const to = Math.sin(m.t * 0.7) * 0.55 - m.spin;
+      m.spin += Math.atan2(Math.sin(to), Math.cos(to)) * Math.min(1, dt * 3);
+    } else m.spin += dt * 0.45;
     yaw = m.spin;
     x = 0;
     if (going && m === current) {
@@ -770,6 +825,12 @@ function move(m: Shown, dt: number): void {
   // wheels roll with the ground speed (forward along the way it faces)
   const fwd = vx * Math.sin(yaw) + (going && m === current ? m.vx : 0);
   for (const w of m.wheels) w.rotation.x += (fwd * dt) / 0.35;
+  // (a character runs in and out, and stands on show)
+  const rig = rigs.get(m.g);
+  if (rig) {
+    rig.play(Math.abs(fwd) > 0.6 ? (rig.has('run') ? 'run' : 'sprint') : 'idle', { fade: 0.2 });
+    rig.update(dt);
+  }
 }
 
 renderer.setAnimationLoop(() => {

@@ -5,6 +5,25 @@ game looked that day; the [README](../README.md) always shows the latest.
 
 ---
 
+## 2026-12-25 — an arrow to trust
+
+The arrow over the vehicle kept changing its mind. It chose the nearest call
+again on every frame, so two calls about as far away took turns while the kid
+drove; it worked the way out again every frame too, without remembering which
+way the vehicle was going; and just before a junction it was already showing
+the turn after it.
+
+It now works like a small satnav with a memory. It picks the call with the
+shortest drive and stays with it, keeps to one way there, shows one turn at a
+time (early enough to slow down), and says "turn round" first when the vehicle
+faces the wrong way. A wrong turn is simply put right with a new way. A new
+check has a make-believe child drive hundreds of trips by the arrow alone,
+wrong turns included: the arrow now swings about once every 45 seconds instead
+of once every 13, never swaps goals on the way, and the drives are as short as
+they can be.
+
+---
+
 ## 2026-12-24 — a red sports car, a taxi, and being the thief
 
 Three wishes from the child. **A red sports car**, low and fast, built for the

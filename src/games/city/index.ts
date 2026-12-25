@@ -27,6 +27,7 @@ import { Searchlight, Winch, SPOT_AHEAD, SPOT_R, SPOT_GRACE } from './heliFx.js'
 import { Breadcrumbs, SeaCrumbs, type Spot } from './breadcrumb.js';
 import { NightLights } from './nightLights.js';
 import { Causeways } from './causeways.js';
+import { RouteGuide, StickyGoal } from './guideRoute.js';
 import { GuideArrow, setGuideNight, pulseBeacon, makeIconSprite, makeBeacon, GOAL_ICON } from './guide3d.js';
 import { ChunkManager } from './chunks.js';
 import { createSea, boatLoop, waveAt, setFleetThreat, setFleetViewer } from './sea.js';
@@ -822,7 +823,7 @@ if (q.get('debugsea') === '1') {
     race: () => race,
     landing: () => landing,
     /** where the guide arrow aims for a goal at world (tx, tz) */
-    waypoint: (tx: number, tz: number) => guideWaypoint(tx, tz, Math.hypot(tx - player.state.x, tz - player.state.z)),
+    get guide() { return routeGuide; },
     probe: (x: number, y: number, z: number) => {
       const out = v.set(x, y, z).project(camera);
       return [+out.x.toFixed(2), +out.y.toFixed(2), +out.z.toFixed(2)];
@@ -958,16 +959,6 @@ const newRobber = (k: number, c: CityRef): void => {
   const others = robbers.filter((o, j) => j !== k && o.active).map(o => ({ x: o.x, z: o.z }));
   robbers[k].spawn(c.bx, c.by, c.ox, c.oz, player.state.x, player.state.z, citySeed(c.bx, c.by) + 7919 * ++robberCount, others, islands.carsNear(c.ox + ISLAND / 2, c.oz + ISLAND / 2, ISLAND));
 };
-/** the nearest getaway car on the run, or null */
-const nearestRobber = (x: number, z: number): Robber | null => {
-  let best: Robber | null = null, bd = Infinity;
-  for (const r of robbers) {
-    if (!r.active) continue;
-    const d = Math.hypot(r.x - x, r.z - z);
-    if (d < bd) { bd = d; best = r; }
-  }
-  return best;
-};
 /** race mode: the race on this island's circuit (none elsewhere) */
 let race: Race | null = null;
 let raceCheer = 0, raceMsg = '', raceMsgT = 0;
@@ -1093,6 +1084,7 @@ let trashLoad = 0;
 type Dest = Omit<Landmark, 'kind'> & { kind: PlaceKind; enter?: { x: number; z: number }; bx: number; by: number; ox: number; oz: number };
 let dest: Dest | null = null;
 let destCheck = 0;
+const destAim = new StickyGoal<Landmark>();
 const handover = new Handover(scene);
 /** somebody getting in or out on foot: the taxi's passengers, the thief and the coins */
 const errand = new Errand(scene);
@@ -1115,7 +1107,14 @@ function showCargo(icon: string | null, fill = 1): void {
 function findDest(): void {
   if (!cargo) return;
   const st = player.state, c = curCity;
-  if (cargo.kind !== 'passenger' && cargo.kind !== 'loot') { dest = nearestLandmark(CARGO_TO[cargo.kind], st.x, st.z, c.bx, c.by); return; }
+  if (cargo.kind !== 'passenger' && cargo.kind !== 'loot') {
+    // (the nearest by road, and then that one unless another is clearly nearer)
+    const kind = CARGO_TO[cargo.kind];
+    const l = destAim.pick(1, landmarksFor(c.bx, c.by).filter(m => m.kind === kind), m => wayCost(`l${m.door.x.toFixed(0)},${m.door.z.toFixed(0)}`, m.door.x + c.ox, m.door.z + c.oz));
+    if (l) dest = { ...l, bx: c.bx, by: c.by, ox: c.ox, oz: c.oz };
+    else if (!dest || dest.kind !== kind || Math.max(Math.abs(dest.bx - c.bx), Math.abs(dest.by - c.by)) > 1) dest = nearestLandmark(kind, st.x, st.z, c.bx, c.by);
+    return;
+  }
   if (dest && dest.bx === c.bx && dest.by === c.by) return;
   const seed = cargo.who + runStars * 31;
   const kind: TripKind = cargo.kind === 'loot' ? 'hideout' : dest && dest.kind in TRIP_ICON ? dest.kind as TripKind : rideKind(c.bx, c.by, st.x - c.ox, st.z - c.oz, seed);
@@ -1129,6 +1128,7 @@ let roofSack: THREE.Group | null = null;
 function load(kind: CargoKind, model?: string, who = 0): void {
   cargo = { kind, model, who };
   dest = null;
+  destAim.current = null;
   destCheck = 0;
   findDest();
   showCargo(CARGO_ICON[kind]);
@@ -1449,53 +1449,33 @@ if (tp) {
   if (Number.isFinite(txs) && Number.isFinite(tzs)) { player.state.x = txs; player.state.z = tzs; }
 }
 
-/** the point the guide arrows aim at for the call at world (tx, tz): the
- * call itself when flying or within 45 m, else the next junction on the
- * shortest open-street route from whichever end of the player's street
- * gets there first */
-function guideWaypoint(tx: number, tz: number, dist: number): { x: number; z: number } {
-  if (V.kind !== 'ground' || dist < 45) return { x: tx, z: tz };
-  const ox = curCity.ox, oz = curCity.oz;
-  const g = graphFor(curCity.bx, curCity.by);
-  const lx = player.state.x - ox, lz = player.state.z - oz;
-  const here = g.nearest(lx, lz);
-  const goal = g.nearestNode(tx - ox, tz - oz);
-  if (!here || here.dist > 9 || !goal) return { x: tx, z: tz };
-  // route from whichever end of the player's street gets there first
-  let best: number[] | null = null, bestCost = Infinity;
-  for (const end of [here.edge.a, here.edge.b]) {
-    const path = g.route(end, goal.id);
-    if (!path) continue;
-    const n0 = g.nodes[end];
-    let cost = Math.hypot(n0.x - lx, n0.z - lz);
-    for (let k = 1; k < path.length; k++) {
-      const a = g.nodes[path[k - 1]], b = g.nodes[path[k]];
-      cost += Math.hypot(b.x - a.x, b.z - a.z);
-    }
-    if (cost < bestCost) { bestCost = cost; best = path; }
-  }
-  if (!best) return { x: tx, z: tz };
-  // the first junction, or the next one once the player is on top of it
-  const near = (id: number): boolean => Math.hypot(g.nodes[id].x - lx, g.nodes[id].z - lz) < 14;
-  let k = 0;
-  while (k < best.length - 1 && near(best[k])) k++;
-  if (k === best.length - 1 && near(best[k])) return { x: tx, z: tz };
-  // a turn coming up: well before the junction (about 4 s of driving, never
-  // under 60 m, eased in over the 25 m before that) the arrow swings from
-  // the junction to three quarters of the way onto the street to take — a
-  // right turn reads as a clear right (~70° for a square one) while there's
-  // still time to slow down. (Aimed at the junction itself it only showed
-  // the turn once the vehicle was inside it.)
-  const J = g.nodes[best[k]];
-  const nxt = k + 1 < best.length ? g.nodes[best[k + 1]] : { x: tx - ox, z: tz - oz };
-  const D = Math.hypot(J.x - lx, J.z - lz) || 1;
-  const look = Math.max(60, Math.abs(player.state.v) * 4);
-  const w = 0.75 * Math.max(0, Math.min(1, (look + 25 - D) / 25));
-  const ul = Math.hypot(nxt.x - J.x, nxt.z - J.z) || 1;
-  const ax = (J.x - lx) / D * (1 - w) + (nxt.x - J.x) / ul * w;
-  const az = (J.z - lz) / D * (1 - w) + (nxt.z - J.z) / ul * w;
-  const al = Math.hypot(ax, az) || 1;
-  return { x: lx + (ax / al) * Math.max(D, 20) + ox, z: lz + (az / al) * Math.max(D, 20) + oz };
+/** the way to the goal along the streets, with a memory (guideRoute.ts) */
+const routeGuide = new RouteGuide();
+/** the call, getaway car or ship aimed at: kept until it's done or another is
+ * clearly nearer — by the way there on the road, else straight */
+const callAim = new StickyGoal<Objective>(), robberAim = new StickyGoal<Robber>(), shipAim = new StickyGoal<Ship>();
+const goalIds = new WeakMap<object, string>();
+let goalCount = 0;
+/** a goal's name for the route guide */
+function goalId(o: object): string {
+  let id = goalIds.get(o);
+  if (!id) goalIds.set(o, id = `g${goalCount++}`);
+  return id;
+}
+/** how far the drive (or the flight, or the sail) to a goal is */
+function wayCost(id: string, x: number, z: number): number {
+  const st = player.state;
+  if (V.kind !== 'ground') return Math.hypot(x - st.x, z - st.z);
+  const c = curCity;
+  return routeGuide.cost(graphFor(c.bx, c.by), st.x - c.ox, st.z - c.oz, st.heading, id, x - c.ox, z - c.oz);
+}
+/** the heading the guide arrow points along for the goal at world (x, z):
+ * straight at it when flying or sailing, else along the streets */
+function guideBearing(dt: number, id: string, x: number, z: number): number {
+  const st = player.state;
+  if (V.kind !== 'ground') return Math.atan2(x - st.x, z - st.z);
+  const c = curCity;
+  return routeGuide.update(dt, graphFor(c.bx, c.by), st.x - c.ox, st.z - c.oz, st.heading, st.v, id, x - c.ox, z - c.oz).bearing;
 }
 
 /** the train's next station: world position + track gap ahead of the train
@@ -2179,6 +2159,9 @@ const tick = (): void => {
     if (fresh) narrator.say('call', fresh.type);
   }
   const { o: near, d: nd } = missions.nearest(st.x, st.z);
+  // the call the guide leads to — or one the kid has stopped beside
+  if (near && nd < 15 && Math.abs(st.v) < (V.kind === 'heli' ? 4 : 2)) callAim.current = near;
+  const call = cargo ? near : callAim.pick(dt, missions.objectives, o => wayCost(goalId(o), o.pos.x, o.pos.z));
   // the medical helicopter's winch reels in unless it's lifting someone
   if (winch && !(near && near.type === 'patient' && nd < 9)) winch.update(dt, 1.2, V.scale ?? 1);
   // (the calls' flames, smoke and people)
@@ -2218,26 +2201,26 @@ const tick = (): void => {
     destBeacon.position.set(dp.x, dp.pad ? dp.y : 0, dp.z);
     pulseBeacon(destBeacon, elapsed, 7, handing ? 0 : Math.hypot(dp.x - st.x, dp.z - st.z));
   } else destBeacon.visible = false;
-  const robber = cargo ? null : nearestRobber(st.x, st.z);
+  const robber = cargo ? null : robberAim.pick(dt, robbers.filter(r => r.active), r => wayCost(goalId(r), r.x, r.z));
   // (the pirate mode: the marked treasure islet, else the nearest ship)
-  const ship = pirates && !treasure ? pirates.nearest(st.x, st.z) : null;
+  const ship = pirates && !treasure ? shipAim.pick(dt, pirates.ships.filter(s => s.active), s => wayCost('', s.x, s.z)) : null;
   const trove = treasure ? { x: curCity.ox + treasure.islet.x, z: curCity.oz + treasure.islet.z } : null;
   if (treasureIcon) {
     treasureIcon.visible = !!trove && mode === 'drive';
     if (trove) treasureIcon.position.set(trove.x, 14 + Math.sin(elapsed * 2) * 0.5, trove.z);
   }
   const goal = dp ? { x: dp.x, z: dp.z } : robber ? { x: robber.x, z: robber.z } : trove ?? (ship ? { x: ship.x, z: ship.z } : null) ?? (gate ? { x: gate.x, z: gate.z } : station ? { x: station.x, z: station.z }
-    : near ? { x: near.pos.x, z: near.pos.z } : null);
+    : call ? { x: call.pos.x, z: call.pos.z } : null);
   // (the train's goal is along its track: the metres the badge shows, and
   // where the arrow points — at the track ahead)
   const onRails = !dp && !robber && !gate && !!station;
   const goalD = onRails ? Math.max(0, station!.gap) : goal ? Math.hypot(goal.x - st.x, goal.z - st.z) : 0;
   // where the guidance points: straight at the goal when flying or close,
-  // otherwise at the next junction of the shortest street route
-  const way = !goal || mode !== 'drive' ? null
-    : onRails ? (railway.kidAhead(Math.min(Math.max(goalD, 8), 40)) ?? guideWaypoint(goal.x, goal.z, goalD))
-    : guideWaypoint(goal.x, goal.z, goalD);
-  const bearing = way ? Math.atan2(way.x - st.x, way.z - st.z) : null;
+  // otherwise along the street and round the next turn of the way there
+  const track = onRails ? railway.kidAhead(Math.min(Math.max(goalD, 8), 40)) : null;
+  const bearing = !goal || mode !== 'drive' ? null
+    : track ? Math.atan2(track.x - st.x, track.z - st.z)
+    : guideBearing(dt, dp && dest ? `d${dp.x.toFixed(0)},${dp.z.toFixed(0)}` : goalId(robber ?? ship ?? gate ?? call ?? missions), goal.x, goal.z);
   // the arrow: the same size on screen and the same gap over the vehicle's
   // real top (its model, rotor and roof lamps measured — a fixed lift sat
   // it inside the helicopter's rotor), whatever the camera's distance (each
@@ -2439,20 +2422,21 @@ const tick = (): void => {
       sound.event('missed');
     }
     stationAim = { x: station.x, z: station.z };
-  } else if (near) {
-    // ---- driving/flying guidance to the nearest call ----
-    showGuide(callIcon(near.type), nd,
-      Math.max(0, Math.min(5, Math.round(5 * (1 - nd / 240)))));
+  } else if (call) {
+    // ---- driving/flying guidance to the call aimed at ----
+    const cd = call.d;
+    showGuide(callIcon(call.type), cd,
+      Math.max(0, Math.min(5, Math.round(5 * (1 - cd / 240)))));
     promptFill.style.width = '0%';
     // arriving: stop beside the call (the helicopter hovers over it) and its
     // scene opens
     const heliMode = V.kind === 'heli';
-    const reach = heliMode ? 9 : near.type === 'cat' ? 12 : 15;
-    autoGoal = { pace: 'stop', x: near.pos.x, z: near.pos.z, reach };
+    const reach = heliMode ? 9 : call.type === 'cat' ? 12 : 15;
+    autoGoal = { pace: 'stop', x: call.pos.x, z: call.pos.z, reach };
     const stopped = heliMode ? Math.abs(st.v) < 4 : Math.abs(st.v) < 1 && player.crashT <= 0;
-    promptText.textContent = nd < reach ? tr(heliMode ? 'call.hover' : 'call.stop')
-      : tr(`call.${heliMode ? 'fly' : 'drive'}.${near.type}` as Key);
-    if (nd < reach && stopped) openCall(near);
+    promptText.textContent = cd < reach ? tr(heliMode ? 'call.hover' : 'call.stop')
+      : tr(`call.${heliMode ? 'fly' : 'drive'}.${call.type}` as Key);
+    if (cd < reach && stopped) openCall(call);
   } else if (FREE) {
     // the free drive, or a walk: no calls, no arrow, just the islands
     guideEl.style.opacity = '0';

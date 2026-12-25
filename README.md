@@ -292,8 +292,8 @@ date with `origin`, and that the build passes; then it bumps `package.json`
 (and the lockfile), commits `Release vX.Y.Z`, builds the bundle from that
 commit, tags `vX.Y.Z`, pushes the commit and the tag (so any commits on `main`
 not yet on GitHub go too) and creates the GitHub release with the zip attached.
-The notes are the newest entry of `docs/HISTORY.md` plus how to run it. It
-needs the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`).
+The notes are the entries of `docs/HISTORY.md` added since the last release,
+plus how to run it. It needs the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`).
 The tools live in `tools/pack.mjs`, `tools/release.mjs` and `tools/bundle/`.
 
 ## Checks

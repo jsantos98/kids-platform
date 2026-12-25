@@ -9,7 +9,7 @@
 // lockfile), commits "Release vX.Y.Z", builds the bundle from that commit
 // (tools/pack.mjs -> release/kids-platform-vX.Y.Z-windows.zip), tags vX.Y.Z,
 // pushes the commit and the tag, and creates the GitHub release with the zip
-// attached (the notes: the newest entry of docs/HISTORY.md + how to run it).
+// attached (the notes: docs/HISTORY.md's entries since the last release + how to run it).
 // Needs git and the GitHub CLI (`gh auth login`).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -45,11 +45,16 @@ const tag = `v${version}`;
 const zipName = `kids-platform-${tag}-windows.zip`;
 const zip = path.join(ROOT, 'release', zipName);
 
-// ---- the release notes: the newest HISTORY.md entry, without its picture tables ----
+// ---- the release notes: every HISTORY.md entry the last release didn't have, without the picture tables ----
 function notesFor() {
-  const hist = fs.readFileSync(path.join(ROOT, 'docs', 'HISTORY.md'), 'utf8').replace(/\r\n/g, '\n');
-  const m = hist.match(/\n## ([^\n]+)\n([\s\S]*?)\n---\n/);
-  const body = m ? `### ${m[1]}\n${m[2].split('\n').filter(l => !l.startsWith('|')).join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n\n` : '';
+  const entries = (text) => [...text.replace(/\r\n/g, '\n').matchAll(/\n## ([^\n]+)\n([\s\S]*?)(?=\n---\n|$)/g)];
+  const all = entries(fs.readFileSync(path.join(ROOT, 'docs', 'HISTORY.md'), 'utf8'));
+  // (the last release: the newest tag but this one's own, which exists by now)
+  const last = (out('git tag --merged HEAD --sort=-v:refname') ?? '').split('\n').find(t => /^v\d/.test(t) && t !== tag);
+  const had = new Set(entries((last && out(`git show ${last}:docs/HISTORY.md`)) || '').map(m => m[1]));
+  const fresh = all.filter(m => !had.has(m[1]));
+  const body = (last && fresh.length ? fresh : all.slice(0, 1))
+    .map(m => `### ${m[1]}\n${m[2].split('\n').filter(l => !l.startsWith('|')).join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n\n`).join('');
   const sha = fs.existsSync(zip) ? createHash('sha256').update(fs.readFileSync(zip)).digest('hex') : '(worked out when the zip is built)';
   return `${body}## Run it on another Windows computer\n\n`
     + `1. Download **${zipName}** below and unzip it (or copy it over on a USB stick).\n`

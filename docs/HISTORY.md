@@ -78,7 +78,8 @@ their own wheel — claimed on the wheel page by pressing a pedal — or the
 keyboard (letters for one, arrows for the other). In a half the garage and the
 game shrink to fit: the score panel becomes one small line of icons, the
 minimap a smaller square, the status line goes. The road traffic and the
-people are each half's own, not shared.
+people are the same in both halves too, and each player hears the other's
+engine and siren.
 
 | | |
 |---|---|
